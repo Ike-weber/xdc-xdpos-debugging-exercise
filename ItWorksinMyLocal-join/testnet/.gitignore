@@ -1,0 +1,8 @@
+# testnet/.gitignore – keep secrets and generated data out of version control
+keys/pwd.txt
+keys/validator*/UTC--*
+nodes/*/
+*.log
+genesis-20119.json
+static-nodes.json
+start-validator*.sh

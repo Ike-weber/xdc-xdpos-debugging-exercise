@@ -1,0 +1,161 @@
+=== RUN   TestA975_NoQCSkipBranchOnCleanPath
+    a97_5_pure_fastsync_test.go:145: PASS: inCheckpointCatchup returns false for all blocks when no anchor installed (clean path)
+--- PASS: TestA975_NoQCSkipBranchOnCleanPath (0.00s)
+=== RUN   TestA975_GetMasternodesFromEpochSwitchHeader_CanonicalParity
+    a97_5_pure_fastsync_test.go:184: PASS I2: 5 masternodes extracted bit-identically to canonical XDPoSChain engine.go:998-1008
+--- PASS: TestA975_GetMasternodesFromEpochSwitchHeader_CanonicalParity (0.00s)
+=== RUN   TestA975_getEpochSwitchInfoWithParents_VerifyingHeaderIsEpochSwitch
+    a97_5_pure_fastsync_test.go:237: PASS case (a): epoch-switch header self-resolved via cache, 4 masternodes, I2 satisfied
+--- PASS: TestA975_getEpochSwitchInfoWithParents_VerifyingHeaderIsEpochSwitch (0.00s)
+=== RUN   TestA975_getEpochSwitchInfoWithParents_FromParentsSlice
+    a97_5_pure_fastsync_test.go:320: PASS case (b): epoch-switch from parents/cache, 3 masternodes, I2 satisfied
+--- PASS: TestA975_getEpochSwitchInfoWithParents_FromParentsSlice (0.00s)
+=== RUN   TestA975_MasternodesLen_MatchesValidatorsFieldLength
+    a97_5_pure_fastsync_test.go:345: PASS I2: MasternodesLen == len(Validators)/20 for all fixture sizes
+--- PASS: TestA975_MasternodesLen_MatchesValidatorsFieldLength (0.00s)
+=== RUN   TestA975_InCheckpointCatchup_DegradedLayerIntact
+    a97_5_pure_fastsync_test.go:395: PASS: inCheckpointCatchup fires correctly with anchor installed (degraded-recovery layer intact)
+--- PASS: TestA975_InCheckpointCatchup_DegradedLayerIntact (0.00s)
+=== RUN   TestA975_QCSkipRemoved_Structural
+    a97_5_pure_fastsync_test.go:436: PASS structural: package compiles; inCheckpointCatchup exists for degraded-recovery layer but is NOT called from verifyHeader.go (QC-skip removed)
+--- PASS: TestA975_QCSkipRemoved_Structural (0.00s)
+=== RUN   TestUniqueSignatures_ByteIdenticalDuplicate
+--- PASS: TestUniqueSignatures_ByteIdenticalDuplicate (0.00s)
+=== RUN   TestUniqueSignatures_MalleatedPairCountsAsTwo
+--- PASS: TestUniqueSignatures_MalleatedPairCountsAsTwo (0.00s)
+=== RUN   TestUniqueSignatures_DistinctSigners
+--- PASS: TestUniqueSignatures_DistinctSigners (0.00s)
+=== RUN   TestUniqueSignatures_Empty
+--- PASS: TestUniqueSignatures_Empty (0.00s)
+=== RUN   TestUniqueSignatures_ThresholdImplication
+--- PASS: TestUniqueSignatures_ThresholdImplication (0.00s)
+=== RUN   TestNilMinePeriodCh_UpdateParamsNoPanic
+--- PASS: TestNilMinePeriodCh_UpdateParamsNoPanic (0.01s)
+=== RUN   TestRealChannels_NoPileup
+--- PASS: TestRealChannels_NoPileup (0.27s)
+=== RUN   TestSetNewRound_NilChannelSafe
+--- PASS: TestSetNewRound_NilChannelSafe (0.00s)
+=== RUN   TestStopStartMining_NoPanic
+--- PASS: TestStopStartMining_NoPanic (0.03s)
+=== RUN   TestVotePool_AddAndCount
+--- PASS: TestVotePool_AddAndCount (0.00s)
+=== RUN   TestVotePool_DuplicateIgnored
+--- PASS: TestVotePool_DuplicateIgnored (0.00s)
+=== RUN   TestVotePool_ClearByPoolKey
+--- PASS: TestVotePool_ClearByPoolKey (0.00s)
+=== RUN   TestTimeoutPool_AddAndCount
+--- PASS: TestTimeoutPool_AddAndCount (0.00s)
+=== RUN   TestQC_SignatureEncoding
+--- PASS: TestQC_SignatureEncoding (0.00s)
+=== RUN   TestQC_DeepCopy
+--- PASS: TestQC_DeepCopy (0.00s)
+=== RUN   TestForensics_SetCommittedQCs_RejectsBadLength
+--- PASS: TestForensics_SetCommittedQCs_RejectsBadLength (0.00s)
+=== RUN   TestForensics_SetCommittedQCs_AcceptsCorrectLength
+--- PASS: TestForensics_SetCommittedQCs_AcceptsCorrectLength (0.00s)
+=== RUN   TestExtractAddresses_EmptyAndTooShort
+--- PASS: TestExtractAddresses_EmptyAndTooShort (0.00s)
+=== RUN   TestVoteSigHash_Deterministic
+--- PASS: TestVoteSigHash_Deterministic (0.00s)
+=== RUN   TestTimeoutSigHash_Deterministic
+--- PASS: TestTimeoutSigHash_Deterministic (0.00s)
+=== RUN   TestNoDoubleVoteInSameRound
+    equivocation_test.go:70: EQUIVOCATION: node already voted in round 42 and was allowed to vote again in round 42 on a different block. A validator must vote at most once per round; allowing a second vote lets two conflicting certificates form at the same round.
+--- FAIL: TestNoDoubleVoteInSameRound (0.00s)
+=== RUN   TestVoteAllowedInLaterRound
+--- PASS: TestVoteAllowedInLaterRound (0.00s)
+=== RUN   TestFindParentBlockToAssign_NilHighestQuorumCert
+--- PASS: TestFindParentBlockToAssign_NilHighestQuorumCert (0.00s)
+=== RUN   TestFindParentBlockToAssign_NilProposedBlockInfo
+--- PASS: TestFindParentBlockToAssign_NilProposedBlockInfo (0.00s)
+=== RUN   TestFindParentBlockToAssign_NilProposedBlockInfoNumber
+--- PASS: TestFindParentBlockToAssign_NilProposedBlockInfoNumber (0.00s)
+=== RUN   TestFindQCsInSameRound
+--- PASS: TestFindQCsInSameRound (0.00s)
+=== RUN   TestLiveMnSet_ForwardSeed_SkipsIntermediateEpochSwitch
+    gap_snapshot_forward_seed_test.go:203: PASS: getSnapshot(gap=4950, forSigning=true) seeded from the epoch switch AT/AFTER the checkpoint (block 5400, 7 validators), skipping the intermediate switch at block 5000 (6 validators), and overwrote the poisoned Version-5 DB entry with Version=6
+--- PASS: TestLiveMnSet_ForwardSeed_SkipsIntermediateEpochSwitch (0.04s)
+=== RUN   Test1330_StateFirst_PoolFromContract
+    gap_snapshot_statefirst_test.go:182: PASS: state-first gap snapshot = contract pool (6, stake-sorted, persisted)
+--- PASS: Test1330_StateFirst_PoolFromContract (0.00s)
+=== RUN   Test1330_BackwardSeed_NotPersisted
+    gap_snapshot_statefirst_test.go:231: PASS: backward seed returned ephemerally, gap slot left unpopulated
+    gap_snapshot_statefirst_test.go:256: PASS: gap slot materialised from contract state (6 candidates incl. unseated)
+--- PASS: Test1330_BackwardSeed_NotPersisted (0.00s)
+=== RUN   Test1330_SendVote_NoLatchOnLocalDrop
+    gap_snapshot_statefirst_test.go:303: PASS: locally-dropped vote did not latch highestVotedRound
+    gap_snapshot_statefirst_test.go:308: sendVote retry should succeed once the snapshot includes the signer: vote message round 6302 too far from current round 6302
+--- FAIL: Test1330_SendVote_NoLatchOnLocalDrop (0.00s)
+=== RUN   TestSelectSnapPivot_PeerHeadTooLow
+--- PASS: TestSelectSnapPivot_PeerHeadTooLow (0.00s)
+=== RUN   TestSelectSnapPivot_PreV2Rejected
+--- PASS: TestSelectSnapPivot_PreV2Rejected (0.00s)
+=== RUN   TestSelectSnapPivot_NoHeadersFromPeer
+--- PASS: TestSelectSnapPivot_NoHeadersFromPeer (0.00s)
+=== RUN   TestSelectSnapPivot_ParentLinkageBroken
+--- PASS: TestSelectSnapPivot_ParentLinkageBroken (0.00s)
+=== RUN   TestSelectSnapPivot_HardforkBufferRejection
+--- PASS: TestSelectSnapPivot_HardforkBufferRejection (0.00s)
+=== RUN   TestSelectSnapPivot_EpochBoundaryAvoided
+    snap_pivot_test.go:147: epoch-boundary peerHead=82215000 → first candidate 82214550 (pos 450 in epoch) — OK
+--- PASS: TestSelectSnapPivot_EpochBoundaryAvoided (0.00s)
+=== RUN   TestSelectSnapPivot_DepthInvariant
+--- PASS: TestSelectSnapPivot_DepthInvariant (0.00s)
+=== RUN   TestGetMasterNodes
+--- PASS: TestGetMasterNodes (0.00s)
+=== RUN   TestStoreLoadSnapshot
+--- PASS: TestStoreLoadSnapshot (0.00s)
+=== RUN   TestActiveLen_FieldSet
+--- PASS: TestActiveLen_FieldSet (0.00s)
+=== RUN   TestActiveLen_DerivedFromPenalties
+--- PASS: TestActiveLen_DerivedFromPenalties (0.00s)
+=== RUN   TestActiveLen_LegacyFallback
+--- PASS: TestActiveLen_LegacyFallback (0.00s)
+=== RUN   TestSnapshotJSONRoundTrip_ActiveMasternodesLen
+--- PASS: TestSnapshotJSONRoundTrip_ActiveMasternodesLen (0.00s)
+=== RUN   TestSnapshotJSONRoundTrip_LegacyBlob
+--- PASS: TestSnapshotJSONRoundTrip_LegacyBlob (0.00s)
+=== RUN   TestActiveSet_WithPenalties
+--- PASS: TestActiveSet_WithPenalties (0.00s)
+=== RUN   TestActiveSet_NoPenalties
+--- PASS: TestActiveSet_NoPenalties (0.00s)
+=== RUN   TestGapNumber1327_SyntheticPath_UsesHistoricalActiveSet
+    synthetic_qc_gapnumber_test.go:119: PASS: synthetic epoch info uses GapNumber-indexed seating snapshot (MasternodesLen=4)
+    synthetic_qc_gapnumber_test.go:137: PASS: 3-of-4 QC over the gap block verifies against the historical active set
+    synthetic_qc_gapnumber_test.go:151: PASS: 2-of-4 QC correctly rejected
+--- PASS: TestGapNumber1327_SyntheticPath_UsesHistoricalActiveSet (0.00s)
+=== RUN   TestPenaltyGap_SyntheticFallback_DBWalkback
+    synthetic_qc_gapnumber_test.go:244: PASS: DB walk-back found epoch-switch at 7783, MasternodesLen=4
+    synthetic_qc_gapnumber_test.go:262: PASS: 3-of-4 QC verifies against the post-penalty active set (masternodesLen=4)
+    synthetic_qc_gapnumber_test.go:275: PASS: 2-of-4 QC correctly rejected under post-penalty threshold
+--- PASS: TestPenaltyGap_SyntheticFallback_DBWalkback (0.00s)
+=== RUN   TestPenaltyGap_FieldActiveLen_DBWalkback
+    synthetic_qc_gapnumber_test.go:377: PASS: DB walk fired for field-source, returned 5 masternodes including xOne
+    synthetic_qc_gapnumber_test.go:385: PASS: synthetic result not cached (next batch re-computes via DB recursion)
+    synthetic_qc_gapnumber_test.go:403: PASS: 4-of-5 QC verifies against 5-masternode post-penalty set
+    synthetic_qc_gapnumber_test.go:416: PASS: 3-of-5 QC correctly rejected under 5-masternode threshold
+--- PASS: TestPenaltyGap_FieldActiveLen_DBWalkback (0.00s)
+=== RUN   TestA894_ActiveLen_Three_Branches
+    synthetic_qc_threshold_test.go:207: PASS: ActiveLen() three branches (field/derived/fallback)
+--- PASS: TestA894_ActiveLen_Three_Branches (0.00s)
+=== RUN   TestA894_SyntheticPath_MasternodesLen32
+    synthetic_qc_threshold_test.go:268: PASS: MasternodesLen=32 (threshold=21.333; 22 sigs passes: true)
+    synthetic_qc_threshold_test.go:285: PASS: active Masternodes excludes penalties
+--- PASS: TestA894_SyntheticPath_MasternodesLen32 (0.00s)
+=== RUN   TestA894_HEADLINE_verifyQC_22of32_passes
+    synthetic_qc_threshold_test.go:349: PASS HEADLINE: 22-of-32 active signers verifyQC=nil (threshold=21.333)
+    synthetic_qc_threshold_test.go:361: PASS: 32-of-32 active signers passes
+    synthetic_qc_threshold_test.go:376: PASS: epochInfo.Masternodes=32 (active only)
+--- PASS: TestA894_HEADLINE_verifyQC_22of32_passes (0.01s)
+=== RUN   TestA894_21of32_fails
+    synthetic_qc_threshold_test.go:415: PASS: 21-of-32 correctly rejected (below 2/3 threshold)
+--- PASS: TestA894_21of32_fails (0.01s)
+=== RUN   TestA894_NonPoolSigner_fails
+    synthetic_qc_threshold_test.go:457: PASS: non-pool signer correctly rejected: QC signature verification failed
+--- PASS: TestA894_NonPoolSigner_fails (0.00s)
+=== RUN   TestA894_WritePath_StoresPoolPenaltiesActive
+    synthetic_qc_threshold_test.go:483: PASS write-path invariant: NextEpochCandidates=46, Penalties=14, ActiveMasternodesLen=32
+--- PASS: TestA894_WritePath_StoresPoolPenaltiesActive (0.00s)
+FAIL
+FAIL	github.com/ethereum/go-ethereum/consensus/XDPoS/engines/engine_v2	0.409s
+FAIL

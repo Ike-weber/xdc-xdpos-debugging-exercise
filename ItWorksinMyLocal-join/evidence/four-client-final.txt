@@ -1,0 +1,57 @@
+Sun Oct  4 12:30:38 UTC 2026
+== port 8545
+eth_blockNumber: "0x1bbe"
+net_peerCount: "0x8"
+eth_syncing: false
+eth_chainId: "0x4e96"
+hash@0xa3: 0xc915530c088cb247895e504702b7c3aaa2723c4e5f74463df3d49759164e9051
+hash@0x384: 0xc0aa420740f0f8a2e768357bce92460e819958815dfb88af27f128bbba9ff951
+== port 8546
+eth_blockNumber: "0x1bbe"
+net_peerCount: "0x8"
+eth_syncing: false
+eth_chainId: "0x4e96"
+hash@0xa3: 0xc915530c088cb247895e504702b7c3aaa2723c4e5f74463df3d49759164e9051
+hash@0x384: 0xc0aa420740f0f8a2e768357bce92460e819958815dfb88af27f128bbba9ff951
+== port 8547
+eth_blockNumber: "0x1bbe"
+net_peerCount: "0x8"
+eth_syncing: false
+eth_chainId: "0x4e96"
+hash@0xa3: 0xc915530c088cb247895e504702b7c3aaa2723c4e5f74463df3d49759164e9051
+hash@0x384: 0xc0aa420740f0f8a2e768357bce92460e819958815dfb88af27f128bbba9ff951
+== port 8548
+eth_blockNumber: "0x1bbe"
+net_peerCount: "0x8"
+eth_syncing: false
+eth_chainId: "0x4e96"
+hash@0xa3: 0xc915530c088cb247895e504702b7c3aaa2723c4e5f74463df3d49759164e9051
+hash@0x384: 0xc0aa420740f0f8a2e768357bce92460e819958815dfb88af27f128bbba9ff951
+== port 9945
+eth_blockNumber: "0x1bbe"
+net_peerCount: "0x4"
+eth_syncing: false
+eth_chainId: "0x4e96"
+hash@0xa3: 0xc915530c088cb247895e504702b7c3aaa2723c4e5f74463df3d49759164e9051
+hash@0x384: 0xc0aa420740f0f8a2e768357bce92460e819958815dfb88af27f128bbba9ff951
+== port 10045
+eth_blockNumber: "0xa3"
+net_peerCount: "0x4"
+eth_syncing: false
+eth_chainId: "0x4e96"
+hash@0xa3: 0xc915530c088cb247895e504702b7c3aaa2723c4e5f74463df3d49759164e9051
+hash@0x384: null
+== port 10145
+eth_blockNumber: "0xa4"
+net_peerCount: "0x4"
+eth_syncing: {"startingBlock":"0xa4","currentBlock":"0xa4","highestBlock":"0xa4","warpChunksAmount":null,"warpChunksProcessed":null,"stages":[{"name":"AccountHashing","block":"0xa4"},{"name":"Bodies","block":"0xa4"},{"name":"Era","block":"0xa4"},{"name":"Execution","block":"0xa4"},{"name":"Finish","block":"0xa4"},{"name":"Headers","block":"0xa4"},{"name":"IndexAccountHistory","block":"0xa4"},{"name":"IndexStorageHistory","block":"0xa4"},{"name":"MerkleExecute","block":"0xa4"},{"name":"MerkleUnwind","block":"0xa4"},{"name":"Prune","block":"0xa4"},{"name":"PruneSenderRecovery","block":"0xa4"},{"name":"SenderRecovery","block":"0xa4"},{"name":"StorageHashing","block":"0xa4"},{"name":"TransactionLookup","block":"0xa4"}]}
+eth_chainId: "0x4e96"
+hash@0xa3: 0xc915530c088cb247895e504702b7c3aaa2723c4e5f74463df3d49759164e9051
+hash@0x384: null
+== port 10245
+eth_blockNumber: "0x1bbf"
+net_peerCount: "0x5"
+eth_syncing: false
+eth_chainId: "0x4e96"
+hash@0xa3: 0xc915530c088cb247895e504702b7c3aaa2723c4e5f74463df3d49759164e9051
+hash@0x384: 0xc0aa420740f0f8a2e768357bce92460e819958815dfb88af27f128bbba9ff951

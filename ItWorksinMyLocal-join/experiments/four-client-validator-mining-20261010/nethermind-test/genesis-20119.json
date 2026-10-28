@@ -1,0 +1,61 @@
+{
+  "config": {
+    "chainId": 20119,
+    "homesteadBlock": 0,
+    "eip150Block": 0,
+    "eip155Block": 0,
+    "eip158Block": 0,
+    "byzantiumBlock": 0,
+    "constantinopleBlock": 0,
+    "petersburgBlock": 0,
+    "istanbulBlock": 0,
+    "berlinBlock": 0,
+    "londonBlock": 76321000,
+    "eip1559Block": 98800200,
+    "cancunBlock": 98802000,
+    "XDPoS": {
+      "period": 2,
+      "epoch": 900,
+      "reward": 5000,
+      "rewardCheckpoint": 900,
+      "gap": 450,
+      "foudationWalletAddr": "0x0000000000000000000000000000000000000000",
+      "SkipV1Validation": false,
+      "v2": {
+        "SwitchEpoch": 0,
+        "switchBlock": 0,
+        "config": {
+          "maxMasternodes": 2,
+          "switchRound": 0,
+          "minePeriod": 2,
+          "timeoutSyncThreshold": 3,
+          "timeoutPeriod": 10,
+          "certificateThreshold": 0.667,
+          "expTimeoutConfig": { "base": 0, "maxExponent": 0 }
+        },
+        "allConfigs": {
+          "0": {
+            "maxMasternodes": 2,
+            "switchRound": 0,
+            "minePeriod": 2,
+            "timeoutSyncThreshold": 3,
+            "timeoutPeriod": 10,
+            "certificateThreshold": 0.667,
+            "expTimeoutConfig": { "base": 0, "maxExponent": 0 }
+          }
+        }
+      }
+    }
+  },
+  "nonce": "0x0",
+  "timestamp": "0x67C9A0B0",
+  "extraData": "0x00000000000000000000000000000000000000000000000000000000000000000c3d8a3ce55533598747219b17306b2b47420e66f0782653dc517c0148be276450de32c9aea0329700000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "gasLimit": "0x47b760",
+  "difficulty": "0x1",
+  "mixHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+  "coinbase": "0x0000000000000000000000000000000000000000",
+  "alloc": {
+    "0c3d8a3ce55533598747219b17306b2b47420e66": { "balance": "0x1000000000000000000000000" },
+    "f0782653dc517c0148be276450de32c9aea03297": { "balance": "0x1000000000000000000000000" }
+  }
+}

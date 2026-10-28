@@ -1,1 +1,21 @@
 go-ethereum/docs/
+
+# Local XDC network runtime data
+/ItWorksinMyLocal/bin/
+/ItWorksinMyLocal/nodes/
+/ItWorksinMyLocal-join/bin/
+/ItWorksinMyLocal-join/nodes/
+/ItWorksinMyLocal-join/old-run/
+
+# Local keystores and sensitive files
+/ItWorksinMyLocal/.keystore-staging/
+/ItWorksinMyLocal/shadow-keys/
+**/.env
+**/*.key
+**/*.pem
+**/*.keystore
+**/*.secret
+
+# Runtime logs
+**/*.log
+**/*.log.*

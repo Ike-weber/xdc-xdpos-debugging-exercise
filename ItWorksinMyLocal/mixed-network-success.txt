@@ -1,0 +1,43 @@
+===== MIXED NETWORK SUCCESS EVIDENCE =====
+Sat Oct  3 15:06:29 UTC 2026
+
+(topology: ./nodes/.topology)
+Reporting: BASE_RPC_PORT=8544 ALL_RPC_BASE=8744 ALL_PORT_STRIDE=10 NUM_NODES=4 machine=Victus chainId=20118
+
+=== Local Network Nodes (run.sh / setup.sh) ===
+NAME                 PORT      BLOCK  PEERS SYNCING    CHAINID      STATUS    
+local-oldxdc-1       8545      13557      5 false      20118        RUNNING   
+local-oldxdc-2       8546      13558      5 false      20118        RUNNING   
+local-oldxdc-3       8547      13558      5 false      20118        RUNNING   
+local-oldxdc-4       8548      13558      5 false      20118        RUNNING   
+local-node-5         8549      13558      5 false      20118        RUNNING   
+
+=== Join Clients (join.sh) ===
+NAME                 PORT      BLOCK  PEERS SYNCING    CHAINID      STATUS    
+join-oldxdc          9645      13558      5 false      20118        RUNNING   
+join-geth            9745          0      ? ?          ?            DOWN      
+join-erigon          9845          0      ? ?          ?            DOWN      
+join-besu            9945          0      ? ?          ?            DOWN      
+join-nethermind     10045          0      ? ?          ?            DOWN      
+join-reth           10145          0      ? ?          ?            DOWN      
+join-xone           10245          0      ? ?          ?            DOWN      
+join-geth4          10345          0      ? ?          ?            DOWN      
+
+=== Summary ===
+  Local chainId:    20118
+  Network tip:      13558
+
+Legend:
+  RUNNING   = At/near tip, not actively syncing
+  SYNCING   = Catching up to network tip
+  STUCK     = RPC up but block 0 or no peers
+  DOWN      = RPC not responding
+  WRONG_NET = Connected to wrong chainId
+
+===== GETH NODE 5 RPC =====
+block: {"jsonrpc":"2.0","id":1,"result":"0x34f6"}
+peers: {"jsonrpc":"2.0","id":1,"result":"0x5"}
+syncing: {"jsonrpc":"2.0","id":1,"result":false}
+
+===== JOIN-OLDXDC PROCESS =====
+parth      97996 62.8  3.2 2759044 395984 pts/4  Sl+  13:28  61:18 /home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/bin/oldxdc/Linux-x86_64/XDC --datadir nodes/oldxdc-sync --networkid 20118 --syncmode full --bootnodes enode://ec569f5d52cefee5c5405a0c5db720dc7061f3085e0682dd8321413430ddda6a177b85db75b0daf83d2e68760ba3f5beb4ba9e333e7d52072fba4d39b05a0451@127.0.0.1:30301,enode://8301a783af34ae4801cb8ed98baf697330c5b7b4cfe386775213b5ba1d9d7694a155967adced1c0097eeca02e71e03ad922701ba2d9395d1b0a971724a4f95e4@172.25.222.172:30303,enode://a8334391a457766b30e08e900a452f6c0b1719bc48edf32bcd5f5126e7dfc68b2b00f250a3a2799974b3c79ee59ed4e64b9ed9edb3c1e07d5dfc441762b85c8c@172.25.222.172:30304,enode://0bd65d8f61deb734d1c93db44633e546d43095792618f97b46ee25a2ce7c089096145d38d6394ac8de17994a7caffb188a1146c4f1c22e7e892dba0d10bea5df@172.25.222.172:30305,enode://feb00ea6dc1798f67e57e1ca0c966d5e744ce70682f31c1c1e7785526ec48ac24ecd1f84d7b7c5275cd6409804a814d1810a1e3ddd9e0ef9adfaa2909ca93472@172.25.222.172:30306 --port 31413 --nat extip:172.25.222.172 --identity Victus-oldxdc-v2.7.1-stable-0648a96a-sync-172-25-222-172 --targetgaslimit 42000000 --rpc --rpccorsdomain * --rpcaddr 0.0.0.0 --rpcport 9645 --rpcvhosts * --ws --wsaddr 0.0.0.0 --wsorigins * --wsport 9646 --rpcapi admin,db,eth,debug,miner,net,shh,txpool,personal,web3,XDPoS

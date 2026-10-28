@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# testnet/start-validator2.sh.template
+# Instantiate by copying to start-validator2.sh and replacing the placeholder values.
+# REQUIRED environment variables (or edit directly):
+#   ENODE1   – enode URL of validator 1 (e.g. enode://<pub1>@127.0.0.1:30316)
+#   KEYFILE2 – path to validator2 UTC keystore (e.g. testnet/keys/validator2/UTC--validator2)
+#   GENESIS  – path to final genesis (e.g. testnet/genesis-20119.json)
+#   DATADIR  – testnet/nodes/xone2
+#   PWDFILE  – testnet/keys/pwd.txt
+
+set -euo pipefail
+
+ENODE1="${ENODE1:?ENODE1 not set}"
+KEYFILE2="${KEYFILE2:?KEYFILE2 not set}"
+GENESIS="${GENESIS:?GENESIS not set}"
+DATADIR="${DATADIR:?DATADIR not set}"
+PWDFILE="${PWDFILE:?PWDFILE not set}"
+
+exec /home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal-join/bin/xone/Linux-x86_64/xone \
+  -override.genesis "$GENESIS" \
+  -networkid 20119 \
+  -datadir "$DATADIR" \
+  -port 30317 -discovery.port 30317 \
+  -bootnodes "$ENODE1" \
+  -mine -miner.key "$KEYFILE2" \
+  -http -http.addr 127.0.0.1 -http.port 10247 -http.vhosts "*" \
+  -http.api eth,net,web3,admin,debug,txpool,XDPoS \
+  -authrpc.addr 127.0.0.1 -authrpc.port 11247 \
+  -verbosity 4

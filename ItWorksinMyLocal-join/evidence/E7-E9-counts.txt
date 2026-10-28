@@ -1,0 +1,2 @@
+geth1 qc=0 already_voted=0 sendVote_err=0
+geth2 qc=0 already_voted=0 sendVote_err=0

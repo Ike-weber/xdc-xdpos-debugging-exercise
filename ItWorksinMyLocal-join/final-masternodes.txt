@@ -1,0 +1,20 @@
+{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+        "Number": 22806,
+        "Round": 20110,
+        "MasternodesLen": 4,
+        "Masternodes": [
+            "0xeb044047a2d63292084684214499447172d709db",
+            "0xd407425f59ede2586ad390b9775231427ce03b77",
+            "0x7a18e8afa826ee5acf4a1fd44b1979e530a5c196",
+            "0x08af853731d397f0c7ee8ba6bb6ed405e846a3e9"
+        ],
+        "PenaltyLen": 0,
+        "Penalty": [],
+        "StandbynodesLen": 0,
+        "Standbynodes": [],
+        "Error": null
+    }
+}

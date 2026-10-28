@@ -1,0 +1,98 @@
+Using 4 default peer(s) from peers.list
+Using 4 local sealer peer(s) as staticpeers/bootnodes (overrides peers.list)
+  ethstats: Victus-xone-vxdc-xone-mint-20260725-695d3d0a-sync-172-25-222-172:xdc_openscan_stats_2026@stats.xdcindia.com:443
+Joining (xone) network=id 20118  bootnodes=enode://ec569f5d52cefee5c5405a0c5db720dc7061f3085e0682dd8321413430ddda6a177b85db75b0daf83d2e68760ba3f5beb4ba9e333e7d52072fba4d39b05a0451@127.0.0.1:30551,enode://4907f2398ba76dc76dceef9b25a408bcfaea31d2b95268259c167686beba0c481fa5d42dc08f146aa6687a86b2fe8a19fc13bbdb472c33229ddd7239cf270fb0@172.25.222.172:30303,enode://93789adc593fec9e5d6911da31a6906a7d88d41efd234cf1bf8e438600590f9854490260032d2055fb145a6727927df08dc55a48ef23f00dcb5ef1b777ec6c0a@172.25.222.172:30304,enode://a5c3546ffa4e60d2d37a1595a9d23c46ec0ab87894ddd5fb7bcbb707a54bd300d0857c4911e799e56e0d2053f46497150b34c46d590e90219bfc8635eb7e1f94@172.25.222.172:30305,enode://38cee374166e5b1c6768a78e5c61053a9eb0281ff17b0a13436d2c085e2ebd5749a090fd9d98c7123c7924716abf6a88a6066676d03b0fc148af098f1531c8a5@172.25.222.172:30306
+  datadir=nodes/xone-sync  identity=Victus-xone-vxdc-xone-mint-20260725-695d3d0a-sync-172-25-222-172  ip=172.25.222.172  ports p2p:32013 rpc:10245 ws:10246
+[32mINFO [0m[10-19|12:37:25.885] Starting xone                            [32mversion[0m=v-xdc-xone-mint-20260725 [32mnetwork[0m=mainnet [32mdatadir[0m=nodes/xone-sync [32msyncmode[0m=full
+[32mINFO [0m[10-19|12:37:25.893] Allocated trie memory caches             [32mclean[0m=614.00MiB [32mdirty[0m=1.00GiB
+[32mINFO [0m[10-19|12:37:25.894] Using pebble as the backing database
+[32mINFO [0m[10-19|12:37:25.894] Allocated cache and file handles         [32mdatabase[0m=/home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/xone-sync/xone/chaindata [32mcache[0m=2.00GiB [32mhandles[0m=16
+[32mINFO [0m[10-19|12:37:25.979] Opened ancient database                  [32mdatabase[0m=/home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/xone-sync/xone/chaindata/ancient/chain [32mreadonly[0m=false
+[32mINFO [0m[10-19|12:37:25.979] Opened Era store                         [32mdatadir[0m=/home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/xone-sync/xone/chaindata/ancient/chain/era
+[32mINFO [0m[10-19|12:37:25.979] State scheme set to already existing     [32mscheme[0m=path
+[32mINFO [0m[10-19|12:37:25.980] Creating XDPoS consensus engine          [32mchainID[0m=20118
+[32mINFO [0m[10-19|12:37:25.980] Initialising Ethereum protocol           [32mnetwork[0m=20118   [32mdbversion[0m=9
+[33mWARN [0m[10-19|12:37:25.980] Sanitizing invalid node buffer size      [33mprovided[0m=1.00GiB [33mupdated[0m=256.00MiB
+[32mINFO [0m[10-19|12:37:25.980] Load database journal from file          [32mpath[0m=/home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/xone-sync/xone/triedb/merkle.journal
+[32mINFO [0m[10-19|12:37:26.130] Opened ancient database                  [32mdatabase[0m=/home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/xone-sync/xone/chaindata/ancient/state [32mreadonly[0m=false
+[32mINFO [0m[10-19|12:37:26.131] Initialized path database                [32mtriecache[0m=614.00MiB [32mstatecache[0m=409.00MiB [32mbuffer[0m=256.00MiB [32mstate-history[0m="last 90000 blocks" [32mjournal-dir[0m=/home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/xone-sync/xone/triedb
+[32mINFO [0m[10-19|12:37:26.136] 
+[32mINFO [0m[10-19|12:37:26.136] ---------------------------------------------------------------------------------------------------------------------------------------------------------
+[32mINFO [0m[10-19|12:37:26.136] Chain ID:  20118 (unknown)
+[32mINFO [0m[10-19|12:37:26.136] Consensus: unknown
+[32mINFO [0m[10-19|12:37:26.136] 
+[32mINFO [0m[10-19|12:37:26.136] Pre-Merge hard forks (block based):
+[32mINFO [0m[10-19|12:37:26.136]  - Homestead:                   #0       
+[32mINFO [0m[10-19|12:37:26.136]  - Tangerine Whistle (EIP 150): #0       
+[32mINFO [0m[10-19|12:37:26.136]  - Spurious Dragon/1 (EIP 155): #0       
+[32mINFO [0m[10-19|12:37:26.136]  - Spurious Dragon/2 (EIP 158): #0       
+[32mINFO [0m[10-19|12:37:26.136]  - Byzantium:                   #0       
+[32mINFO [0m[10-19|12:37:26.136]  - Constantinople:              #0       
+[32mINFO [0m[10-19|12:37:26.136]  - Petersburg:                  #0       
+[32mINFO [0m[10-19|12:37:26.136]  - Istanbul:                    #0       
+[32mINFO [0m[10-19|12:37:26.136]  - Berlin:                      #0       
+[32mINFO [0m[10-19|12:37:26.136]  - London:                      #76321000
+[32mINFO [0m[10-19|12:37:26.136] 
+[32mINFO [0m[10-19|12:37:26.136] Merge configured:
+[32mINFO [0m[10-19|12:37:26.136]  - Total terminal difficulty:  <nil>
+[32mINFO [0m[10-19|12:37:26.136] 
+[32mINFO [0m[10-19|12:37:26.136] Post-Merge hard forks (timestamp based):
+[32mINFO [0m[10-19|12:37:26.136] 
+[32mINFO [0m[10-19|12:37:26.136] All fork specifications can be found at https://ethereum.github.io/execution-specs/src/ethereum/forks/
+[32mINFO [0m[10-19|12:37:26.136] 
+[32mINFO [0m[10-19|12:37:26.136] ---------------------------------------------------------------------------------------------------------------------------------------------------------
+[32mINFO [0m[10-19|12:37:26.136] 
+[32mINFO [0m[10-19|12:37:26.137] Loaded most recent local block           [32mnumber[0m=100,867 [32mhash[0m=9c382b..69727b [32mage[0m=4d22h41m
+[32mINFO [0m[10-19|12:37:26.137] Loaded most recent local finalized block [32mnumber[0m=100,864 [32mhash[0m=c3f03a..e74768 [32mage[0m=4d22h41m
+[32mINFO [0m[10-19|12:37:26.137] Initialized transaction indexer          [32mrange[0m="last 2350000 blocks"
+[32mINFO [0m[10-19|12:37:26.137] "XDC: checkpointSyncNoState=false at startup — full state validation active"
+[32mINFO [0m[10-19|12:37:26.137] Attaching XDPoS V1 + V2 consensus hooks
+[32mINFO [0m[10-19|12:37:26.138] [XDPoS] V1 consensus hooks attached (#72, #97)
+[32mINFO [0m[10-19|12:37:26.138] XDPoS V2 wiring check (DEBUG)            [32mXDPoS_nil[0m=false [32mV2_nil[0m=false [32mchainID[0m=20118
+[32mINFO [0m[10-19|12:37:26.138] [BuildConfigIndex] config list           [32mlist[0m=[0]
+[32mINFO [0m[10-19|12:37:26.138] XDPoS V2 engine wired for full header verification, finality, rewards, and penalty [32mv2SwitchBlock[0m=900
+[32mINFO [0m[10-19|12:37:26.138] Initialized log indexer                  [32mfirstblock[0m=0 [32mlastblock[0m=100,867 [32mfirstmap[0m=0 [32mlastmap[0m=2 [32mheadindexed[0m=true
+[32mINFO [0m[10-19|12:37:26.148] Enabled full-sync                        [32mhead[0m=100,867 [32mhash[0m=9c382b..69727b
+[32mINFO [0m[10-19|12:37:26.148] XDPoS V2 BFT dispatcher wired (A.97-M.A) [32mepoch[0m=900
+[32mINFO [0m[10-19|12:37:26.148] XDPoS V2 block-production worker constructed (A.97-M.B), awaiting StartMining
+[32mINFO [0m[10-19|12:37:26.148] Gasprice oracle is ignoring threshold set [32mthreshold[0m=2
+[32mINFO [0m[10-19|12:37:26.148] BFT Loop Start
+[33mWARN [0m[10-19|12:37:26.148] Engine API started but chain not configured for merge yet
+[32mINFO [0m[10-19|12:37:26.148] Ethstats reporting enabled               [32murl[0m=Victus-xone-vxdc-xone-mint-20260725-695d3d0a-sync-172-25-222-172:xdc_openscan_stats_2026@stats.xdcindia.com:443
+[32mINFO [0m[10-19|12:37:26.148] Node created, starting sync              [32mp2p.port[0m=32013 [32mhttp.port[0m=10245 [32mengine.port[0m=11245 [32mmaxpeers[0m=50
+[32mINFO [0m[10-19|12:37:26.148] Starting peer-to-peer node               [32minstance[0m=xone/v-xdc-xone-mint-20260725/linux-amd64/go1.26.5
+[32mINFO [0m[10-19|12:37:26.225] New local node record                    [32mseq[0m=1,792,304,587,929 [32mid[0m=7d05fc8a4a59e3b0 [32mip[0m=172.25.222.172 [32mudp[0m=32013 [32mtcp[0m=32013
+[32mINFO [0m[10-19|12:37:26.247] Started P2P networking                   [32mself[0m=enode://0d67e0481f34d4f5212be663d583315eece36f7ecf82a96b62dcacd6fb9fc0b0e04855ecd2051805db97149855f1408f2b4904ac0d110854d66a67a52c658588@172.25.222.172:32013
+[32mINFO [0m[10-19|12:37:26.250] Loaded JWT secret file                   [32mpath[0m=nodes/xone-sync/jwtsecret [32mcrc32[0m=0x67a8e046
+[32mINFO [0m[10-19|12:37:26.251] HTTP server started                      [32mendpoint[0m=[::]:10245 [32mauth[0m=false [32mprefix[0m= [32mcors[0m=localhost [32mvhosts[0m=*
+[32mINFO [0m[10-19|12:37:26.251] WebSocket enabled                        [32murl[0m=ws://127.0.0.1:11245
+[32mINFO [0m[10-19|12:37:26.251] HTTP server started                      [32mendpoint[0m=127.0.0.1:11245 [32mauth[0m=true  [32mprefix[0m= [32mcors[0m=localhost [32mvhosts[0m=localhost
+[32mINFO [0m[10-19|12:37:26.251] Loaded local transaction journal         [32mtransactions[0m=0 [32mdropped[0m=0
+[32mINFO [0m[10-19|12:37:26.451] Stats daemon started
+[31mERROR[0m[10-19|12:37:26.451] "XDPoS2: StartMining failed — no blocks will be minted" [31merr[0m="StartMining: no etherbase set — use --miner.etherbase <address>"
+[32mINFO [0m[10-19|12:37:26.451] Started log indexer
+[32mINFO [0m[10-19|12:37:26.753] "xdcSyncer: FULL_SYNC at canonical tip — flipped XdcBulkSyncMode=false" [32mhead[0m=100,867
+[32mINFO [0m[10-19|12:37:26.753] [ReinitBFT] re-initializing BFT engine from chain head [32mnumber[0m=100,867 [32mhash[0m=9c382b..69727b
+[33mWARN [0m[10-19|12:37:26.753] [initial] initializing v2 related parameters
+[32mINFO [0m[10-19|12:37:26.753] [initial] highest QC from current header
+[32mINFO [0m[10-19|12:37:26.753] Block committed (3-chain rule)           [32mnumber[0m=100,864 [32mround[0m=100352 [32mhash[0m=c3f03a..e74768
+[32mINFO [0m[10-19|12:37:26.753] [setNewRound] new round                  [32mround[0m=100355
+[33mWARN [0m[10-19|12:37:26.753] [initial] miner wait period              [33mperiod[0m=1
+[33mWARN [0m[10-19|12:37:26.753] [initial] finish initialisation
+[32mINFO [0m[10-19|12:37:26.753] xdcSyncer: BFT re-initialized from canonical head [32mhead[0m=100,867
+[32mINFO [0m[10-19|12:37:27.087] [getEpochSwitchInfo] FOUND epoch switch  [32mnumber[0m=100,488 [32mhash[0m=0x8e5f832a2176f2263051fa3c8035b54122ab7843705481bee0cdd54331cb32cf [32mround[0m=99901  [32mmasternodes[0m=6
+[32mINFO [0m[10-19|12:37:56.254] xdcSyncer heartbeat                      [32mhead[0m=100,867 [32mpeers[0m=3 [32msyncing[0m=true [32mphase[0m=FULL_SYNC
+Shutdown 796879
+[32mINFO [0m[10-19|12:38:07.804] Received shutdown signal                 [32msignal[0m=terminated
+[32mINFO [0m[10-19|12:38:07.804] HTTP server stopped                      [32mendpoint[0m=[::]:10245
+[32mINFO [0m[10-19|12:38:07.804] HTTP server stopped                      [32mendpoint[0m=127.0.0.1:11245
+[32mINFO [0m[10-19|12:38:07.804] XDPoS2: block-production worker stopped
+[32mINFO [0m[10-19|12:38:07.804] Stats daemon stopped
+[33mWARN [0m[10-19|12:38:07.805] Failed to retrieve stats server message  [33merr[0m="read tcp 172.25.222.172:53498->95.217.56.168:443: use of closed network connection"
+[33mWARN [0m[10-19|12:38:09.197] BFT Loop Close
+[32mINFO [0m[10-19|12:38:09.197] Ethereum protocol stopped
+[32mINFO [0m[10-19|12:38:09.197] Transaction pool stopped
+[32mINFO [0m[10-19|12:38:09.208] Persisting dirty state                   [32mhead[0m=100,861 [32mroot[0m=d3b0a6..0fd850 [32mlayers[0m=7120
+[32mINFO [0m[10-19|12:38:09.425] Persisted dirty state to file            [32mpath[0m=/home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/xone-sync/xone/triedb/merkle.journal [32msize[0m=14.32MiB [32melapsed[0m=216.971ms
+[32mINFO [0m[10-19|12:38:09.435] Blockchain stopped
+[32mINFO [0m[10-19|12:38:11.570] Shutdown complete
