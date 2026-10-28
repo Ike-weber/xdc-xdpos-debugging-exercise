@@ -182,28 +182,26 @@ for _c in $STATUS_ALL_CLIENTS; do
   _idx=$((_idx + 1))
 done
 
-if [ "$_any_all" = 1 ]; then
-  echo ""
-  echo "=== Modern Followers (run.sh --all) ==="
-  print_table_row "NAME" "PORT" "BLOCK" "PEERS" "SYNCING" "CHAINID" "STATUS"
-  _idx=5
-  for _c in $STATUS_ALL_CLIENTS; do
-    port=$(all_follower_rpc "$_idx")
-    name="all-$_c"
-    query_node "$port"
-    if [ "$RS_UP" = 1 ]; then
-      print_summary "$name" "$port" "$RS_BLOCK" "$RS_PEERS" "$RS_SYNCING" "$RS_CHAINID" "RUNNING"
-      LOCAL_BLOCKS+=("$RS_BLOCK")
-    else
-      # Not started, or started and its RPC never bound. The latter is a real
-      # failure shape (process syncs internally while invisible), so show the
-      # row rather than hiding it.
-      print_summary "$name" "$port" "?" "?" "?" "?" "DOWN"
-    fi
-    _idx=$((_idx + 1))
-  done
-fi
-
+# Modern Followers (run.sh --all) section removed per user request
+# if [ "$_any_all" = 1 ]; then
+#   echo ""
+#   echo "=== Modern Followers (run.sh --all) ==="
+#   print_table_row "NAME" "PORT" "BLOCK" "PEERS" "SYNCING" "CHAINID" "STATUS"
+#   _idx=5
+#   for _c in $STATUS_ALL_CLIENTS; do
+#     port=$(all_follower_rpc "$_idx")
+#     name="all-$_c"
+#     query_node "$port"
+#     if [ "$RS_UP" = 1 ]; then
+#       print_summary "$name" "$port" "$RS_BLOCK" "$RS_PEERS" "$RS_SYNCING" "$RS_CHAINID" "RUNNING"
+#       LOCAL_BLOCKS+=("$RS_BLOCK")
+#     else
+#       print_summary "$name" "$port" "?" "?" "?" "?" "DOWN"
+#     fi
+#     _idx=$((_idx + 1))
+#   done
+# fi
+# 
 # --- Join clients ------------------------------------------------------------
 # Client set + per-client RPC port come from lib.sh's JOIN_ALL_CLIENTS /
 # join_client_rpc_port -- the SAME source `join.sh --client all` fans out
@@ -219,9 +217,20 @@ JOIN_CLIENTS_LIST="${JOIN_CLIENTS:-$JOIN_ALL_CLIENTS}"
 
 for client in $JOIN_CLIENTS_LIST; do
   port=$(join_client_rpc_port "$client")
+  # Use Nethermind fixed instance on port 10047 if available
+  if [ "$client" = "nethermind" ] && ss -ltn | grep -q '[:10047 ]'; then
+    port=10047
+  fi
   name="join-$client"
 
   query_node "$port"
+  # For Reth, use admin_peers to get accurate peer count
+  if [ "$client" = "reth" ]; then
+    admin_peers_resp=$(curl -s -m 2 -X POST "http://localhost:${port}" -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","method":"admin_peers","params":[],"id":1}' 2>/dev/null)
+    if echo "$admin_peers_resp" | grep -q 'result'; then
+      RS_PEERS=$(echo "$admin_peers_resp" | jq -r ".result | length" 2>/dev/null || echo "$RS_PEERS")
+    fi
+  fi
   status="DOWN"
   if [ "$RS_UP" = 1 ]; then
     if [ "$RS_CHAINID" != "$LOCAL_CHAINID" ] && [ "$LOCAL_CHAINID" != "?" ] && [ -n "$LOCAL_CHAINID" ] && [ "$RS_CHAINID" != "?" ]; then

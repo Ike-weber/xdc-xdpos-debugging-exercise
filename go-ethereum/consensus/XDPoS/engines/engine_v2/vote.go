@@ -241,13 +241,27 @@ func (x *XDPoS_v2) verifyVotes(chain consensus.ChainReader, votes map[common.Has
 			signerAddress := v.GetSigner()
 			if signerAddress != emptySigner {
 				// Already verified, check if still in masternode list
+				found := false
 				for _, mn := range masternodes {
 					if mn == signerAddress {
-						return
+						found = true
+						break
 					}
 				}
-				// Not in current masternodes
-				v.SetSigner(emptySigner)
+				if !found {
+					// Signer not in current masternodes, re-verify signature against current masternodes
+					signedVote := types.VoteSigHash(&types.VoteForSign{
+						ProposedBlockInfo: v.ProposedBlockInfo,
+						GapNumber:         v.GapNumber,
+					})
+					verified, masterNode, err := x.verifyMsgSignature(signedVote, v.Signature, masternodes)
+					if err != nil || !verified {
+						log.Warn("[verifyVotes] Vote verification failed", "error", err)
+						v.SetSigner(emptySigner)
+						return
+					}
+					v.SetSigner(masterNode)
+				}
 				return
 			}
 
