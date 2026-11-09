@@ -719,15 +719,21 @@ func gasSStore8037And8038(evm *EVM, contract *Contract, stack *Stack, mem *Memor
 			}, nil
 		}
 		if value == (common.Hash{}) { // delete slot (2.1.2b)
-			evm.StateDB.AddRefund(params.StorageClearRefundAmsterdam)
+			// EIP-3298 (Bogotá): STORAGE_CLEAR_REFUND is struck from the
+			// schedule; the grant only applies pre-Bogotá.
+			if !evm.chainRules.IsBogota {
+				evm.StateDB.AddRefund(params.StorageClearRefundAmsterdam)
+			}
 		}
 		return GasCosts{RegularGas: access + params.StorageWriteAmsterdam}, nil // write existing slot (2.1.2)
 	}
 	if original != (common.Hash{}) {
-		if current == (common.Hash{}) { // recreate slot (2.2.1.1)
-			evm.StateDB.SubRefund(params.StorageClearRefundAmsterdam)
-		} else if value == (common.Hash{}) { // delete slot (2.2.1.2)
-			evm.StateDB.AddRefund(params.StorageClearRefundAmsterdam)
+		if !evm.chainRules.IsBogota { // EIP-3298: both clear-refund rules are struck under Bogotá
+			if current == (common.Hash{}) { // recreate slot (2.2.1.1)
+				evm.StateDB.SubRefund(params.StorageClearRefundAmsterdam)
+			} else if value == (common.Hash{}) { // delete slot (2.2.1.2)
+				evm.StateDB.AddRefund(params.StorageClearRefundAmsterdam)
+			}
 		}
 	}
 	if original == value { // reset to original value (2.2.2)

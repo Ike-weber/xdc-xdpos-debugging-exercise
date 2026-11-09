@@ -195,8 +195,49 @@ func intrinsicBaseGasEIP2780(from common.Address, to *common.Address, value *uin
 	return gas
 }
 
-// FloorDataGas computes the minimum gas required for a transaction based on its data tokens (EIP-7623).
-func FloorDataGas(rules params.Rules, from common.Address, to *common.Address, value *uint256.Int, data []byte, accessList types.AccessList) (uint64, error) {
+// FloorDataGas computes the minimum gas required for a transaction based on
+// its user-controlled content. Three eras:
+//
+//   - Bogotá (EIP-8131): unified content floor — TX_BASE plus a flat
+//     FLOOR_GAS_PER_BYTE over calldata, access-list addresses (20 B),
+//     access-list storage keys (32 B), EIP-7702 authorizations (108 B each),
+//     and blob versioned hashes (32 B each). Absent fields contribute zero.
+//   - Amsterdam (no Bogotá): EIP-7976/7981 token machinery anchored to the
+//     EIP-2780 base decomposition — byte-for-byte preserved.
+//   - otherwise: the EIP-7623 data-token floor (EIP-2028-era rates).
+func FloorDataGas(rules params.Rules, from common.Address, to *common.Address, value *uint256.Int, data []byte, accessList types.AccessList, authorizations, blobHashes int) (uint64, error) {
+	// EIP-8131 unified transaction content floor (Bogotá gate).
+	if rules.IsBogota {
+		// content = len(data) + 20*addrs + 32*keys + 108*auths + 32*blobs,
+		// each addition guarded against uint64 overflow.
+		content := uint64(len(data))
+		if addrs := uint64(len(accessList)); addrs > (math.MaxUint64-content)/20 {
+			return 0, ErrGasUintOverflow
+		} else {
+			content += addrs * 20
+		}
+		if keys := uint64(accessList.StorageKeys()); keys > (math.MaxUint64-content)/32 {
+			return 0, ErrGasUintOverflow
+		} else {
+			content += keys * 32
+		}
+		if auths := uint64(authorizations); auths > (math.MaxUint64-content)/108 {
+			return 0, ErrGasUintOverflow
+		} else {
+			content += auths * 108
+		}
+		if blobs := uint64(blobHashes); blobs > (math.MaxUint64-content)/32 {
+			return 0, ErrGasUintOverflow
+		} else {
+			content += blobs * 32
+		}
+		// floor = TX_BASE + 64 * content
+		if content > (math.MaxUint64-params.TxGas)/64 {
+			return 0, ErrGasUintOverflow
+		}
+		return params.TxGas + content*64, nil
+	}
+
 	var (
 		tokens    uint64
 		tokenCost uint64
@@ -731,10 +772,12 @@ func (st *stateTransition) execute() (*ExecutionResult, error) {
 	if msg.GasLimit < intrinsicGas {
 		return nil, fmt.Errorf("%w: have %d, want %d", ErrIntrinsicGas, msg.GasLimit, intrinsicGas)
 	}
-	// Validate the EIP-7623 calldata floor against the gas limit. The floor inflates
-	// the total gas usage at tx end, so the gas limit must be sufficient to cover that.
-	if rules.IsPrague {
-		floorDataGas, err = FloorDataGas(rules, msg.From, msg.To, msg.Value, msg.Data, msg.AccessList)
+	// Validate the content floor against the gas limit. Under Prague this is
+	// the EIP-7623 data floor; under Bogotá (with or without Prague) it is the
+	// EIP-8131 unified content floor. The floor inflates the total gas usage
+	// at tx end, so the gas limit must be sufficient to cover it.
+	if rules.IsPrague || rules.IsBogota {
+		floorDataGas, err = FloorDataGas(rules, msg.From, msg.To, msg.Value, msg.Data, msg.AccessList, len(msg.SetCodeAuthorizations), len(msg.BlobHashes))
 		if err != nil {
 			return nil, err
 		}
@@ -1046,7 +1089,8 @@ func (st *stateTransition) settleGas(rules params.Rules, floorDataGas uint64) (g
 	}
 	txRegularGas := max(gasUsedBeforeRefund-txStateGas, floorDataGas)
 
-	// EIP-3529: tx_gas_refund = min(tx_gas_used_before_refund/5, refund_counter).
+	// EIP-3529 (pre-Bogotá): tx_gas_refund = min(tx_gas_used_before_refund/5, refund_counter).
+	// EIP-3298 (Bogotá): the cap is removed — the full counter is refunded (see calcRefund).
 	refund := st.calcRefund(gasUsedBeforeRefund)
 	if st.evm.Config.Tracer.HasGasHook() {
 		st.evm.Config.Tracer.EmitGasChange(tracing.Gas{Regular: gasLeft}, tracing.Gas{Regular: gasLeft + refund}, tracing.GasChangeTxRefunds)
@@ -1054,9 +1098,11 @@ func (st *stateTransition) settleGas(rules params.Rules, floorDataGas uint64) (g
 	gasLeft += refund
 	gasUsed = gasUsedBeforeRefund - refund
 
-	// EIP-7623: tx_gas_used = max(tx_gas_used_after_refund, calldata_floor).
+	// EIP-7623 / EIP-8131: tx_gas_used = max(tx_gas_used_after_refund, floor).
+	// The floor binds after refund accounting, so an EIP-3298 uncapped refund
+	// can never push the settled gas below it.
 	peakUsed = gasUsedBeforeRefund
-	if rules.IsPrague && gasUsed < floorDataGas {
+	if (rules.IsPrague || rules.IsBogota) && gasUsed < floorDataGas {
 		diff := floorDataGas - gasUsed
 		if st.evm.Config.Tracer.HasGasHook() {
 			st.evm.Config.Tracer.EmitGasChange(tracing.Gas{Regular: gasLeft}, tracing.Gas{Regular: gasLeft - diff}, tracing.GasChangeTxDataFloor)
@@ -1215,8 +1261,18 @@ func (st *stateTransition) applyAuthorizations(rules params.Rules, auths []types
 	return true
 }
 
-// calcRefund computes the EIP-3529 refund cap against tx_gas_used_before_refund.
+// calcRefund computes the refund applied at end-of-transaction settlement.
+// Pre-Bogotá it is the EIP-3529 cap: min(gasUsed/quotient, refund_counter).
+// Under Bogotá (EIP-3298) the cap is removed and the counter is returned in
+// full — refunds can never exceed charges by construction — with a defensive
+// clamp to gasUsedBeforeRefund retained so settlement can never go negative.
 func (st *stateTransition) calcRefund(gasUsedBeforeRefund uint64) uint64 {
+	if st.evm.ChainConfig().IsBogota(st.evm.Context.BlockNumber, st.evm.Context.Time) {
+		if refund := st.state.GetRefund(); refund < gasUsedBeforeRefund {
+			return refund
+		}
+		return gasUsedBeforeRefund
+	}
 	quotient := params.RefundQuotient
 	if st.evm.ChainConfig().IsLondon(st.evm.Context.BlockNumber) {
 		quotient = params.RefundQuotientEIP3529

@@ -152,9 +152,10 @@ func Transaction(ctx *cli.Context) error {
 			results = append(results, r)
 			continue
 		}
-		// For Prague txs, validate the floor data gas.
-		if rules.IsPrague {
-			floorDataGas, err := core.FloorDataGas(rules, r.Address, tx.To(), value, tx.Data(), tx.AccessList())
+		// Validate the content floor (EIP-7623 under Prague, EIP-8131
+		// unified floor under Bogotá).
+		if rules.IsPrague || rules.IsBogota {
+			floorDataGas, err := core.FloorDataGas(rules, r.Address, tx.To(), value, tx.Data(), tx.AccessList(), len(tx.SetCodeAuthorizations()), len(tx.BlobHashes()))
 			if err != nil {
 				r.Error = err
 				results = append(results, r)

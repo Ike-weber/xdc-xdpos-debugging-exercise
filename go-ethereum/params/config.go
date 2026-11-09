@@ -3658,7 +3658,17 @@ func (c *ChainConfig) Rules(num *big.Int, isMerge bool, timestamp uint64) Rules 
 		IsAmsterdam:      isMerge && c.IsAmsterdam(num, timestamp),
 		IsVerkle:         isVerkle,
 		IsEIP4762:        isVerkle,
-		IsBogota:         isMerge && c.IsBogota(num, timestamp),
+		// EIP-5920: NOT merge-gated, same reasoning as IsFrameTx below —
+		// XDPoS headers never have zero difficulty, so an isMerge-gated
+		// Rules field would keep Bogotá (and the PAY opcode) permanently
+		// inactive on every XDC chain even after BogotaTime is scheduled.
+		IsBogota: c.IsBogota(num, timestamp),
+		// IsFrameTx itself (IsLondon && FrameTxTime reached), and XDPoS
+		// headers never have zero difficulty, so the isMerge signal
+		// (head.Difficulty.Sign() == 0) is permanently false on XDC chains.
+		// Merge-gating here made every FrameTx fail the pool's
+		// rules.IsFrameTx check ("pool not yet in FrameTx fork") even on
+		// chains with FrameTxTime active. See core/txpool/validation.go.
 		IsUBT:            false, // XDC never activates UBT; see the IsUBT stub below
 	}
 }

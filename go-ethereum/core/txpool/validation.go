@@ -146,9 +146,10 @@ func ValidateTransaction(tx *types.Transaction, head *types.Header, signer types
 	if tx.Gas() < intrGas {
 		return fmt.Errorf("%w: gas %v, minimum needed %v", core.ErrIntrinsicGas, tx.Gas(), intrGas)
 	}
-	// Ensure the transaction can cover floor data gas.
-	if rules.IsPrague {
-		floorDataGas, err := core.FloorDataGas(rules, from, tx.To(), value, tx.Data(), tx.AccessList())
+	// Ensure the transaction can cover the content floor (EIP-7623 under
+	// Prague, EIP-8131 unified floor under Bogotá).
+	if rules.IsPrague || rules.IsBogota {
+		floorDataGas, err := core.FloorDataGas(rules, from, tx.To(), value, tx.Data(), tx.AccessList(), len(tx.SetCodeAuthorizations()), len(tx.BlobHashes()))
 		if err != nil {
 			return err
 		}

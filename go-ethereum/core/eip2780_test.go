@@ -744,7 +744,7 @@ func TestEIP2780Floor(t *testing.T) {
 	if err != nil || res.Err != nil {
 		t.Fatalf("result=%v err=%v", res, err)
 	}
-	floor, err := FloorDataGas(rules8037, senderAddr, &recipient, uint256.NewInt(1), data, nil)
+	floor, err := FloorDataGas(rules8037, senderAddr, &recipient, uint256.NewInt(1), data, nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
