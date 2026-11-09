@@ -27,6 +27,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/params"
 	"github.com/ethereum/go-ethereum/rlp"
 	"github.com/holiman/uint256"
 )
@@ -212,6 +213,8 @@ func (tx *Transaction) decodeTyped(b []byte) (TxData, error) {
 		inner = new(BlobTx)
 	case SetCodeTxType:
 		inner = new(SetCodeTx)
+	case FrameTxType:
+		inner = new(FrameTx)
 	default:
 		return nil, ErrTxTypeNotSupported
 	}
@@ -318,6 +321,23 @@ func (tx *Transaction) To() *common.Address {
 // Cost returns (gas * gasPrice) + (blobGas * blobGasPrice) + value.
 func (tx *Transaction) Cost() *big.Int {
 	// Avoid allocating copies via tx.GasPrice()/tx.Value(); use inner values directly.
+	if ftx, ok := tx.inner.(*FrameTx); ok {
+		// EIP-8141: the fee cap is an aggregate max_fee budget, so the
+		// maximum cost of a frame transaction is the budget itself (the
+		// spec's max_cost bound), plus value and the per-unit blob
+		// component — NOT gas*gasPrice (that multiplies the aggregate
+		// budget by the gas count). Pool cost accounting (costcap,
+		// totalcost) and RPC consumers rely on this being the true
+		// maximum spend.
+		total := ftx.Fees.GasFeeCap.ToBig()
+		if len(ftx.BlobHashes) > 0 && ftx.Fees.BlobFeeCap != nil {
+			tmp := new(big.Int).SetUint64(uint64(len(ftx.BlobHashes)) * params.BlobTxBlobGasPerBlob)
+			tmp.Mul(tmp, ftx.Fees.BlobFeeCap.ToBig())
+			total.Add(total, tmp)
+		}
+		total.Add(total, tx.inner.value())
+		return total
+	}
 	total := new(big.Int).SetUint64(tx.inner.gas())
 	total.Mul(total, tx.inner.gasPrice())
 	if blobtx, ok := tx.inner.(*BlobTx); ok {
@@ -379,6 +399,30 @@ func (tx *Transaction) calcEffectiveGasTip(dst *uint256.Int, baseFee *uint256.In
 			return ErrUint256Overflow
 		}
 		return nil
+	}
+
+	// EIP-8141 "Fee budget": max_fee is an aggregate budget over max_gas, so
+	// the EIP-1559 per-gas clamp does not apply. The effective tip is
+	// min(tipCap, (max_fee - required_max_fee) // max_gas).
+	if ftx, ok := tx.inner.(*FrameTx); ok {
+		required := ftx.RequiredMaxFee(baseFee.ToBig(), nil)
+		feeCap := ftx.Fees.GasFeeCap.ToBig()
+		var err error
+		if feeCap.Cmp(required) < 0 {
+			err = ErrGasFeeCapTooLow
+		}
+		room := new(big.Int).Sub(feeCap, required)
+		if room.Sign() < 0 {
+			room.SetInt64(0)
+		}
+		tip := ftx.Fees.GasTipCap.ToBig()
+		if perGasRoom := new(big.Int).Div(room, new(big.Int).SetUint64(ftx.MaxGas())); perGasRoom.Cmp(tip) < 0 {
+			tip = perGasRoom
+		}
+		if dst.SetFromBig(tip) {
+			return ErrUint256Overflow
+		}
+		return err
 	}
 
 	var err error
@@ -537,6 +581,15 @@ func (tx *Transaction) SetCodeAuthorizations() []SetCodeAuthorization {
 		return nil
 	}
 	return setcodetx.AuthList
+}
+
+// FramePayload returns the frame payload of a frame transaction (EIP-8141),
+// or nil for any other transaction type.
+func (tx *Transaction) FramePayload() *FrameTx {
+	if frametx, ok := tx.inner.(*FrameTx); ok {
+		return frametx
+	}
+	return nil
 }
 
 // SetCodeAuthorities returns a list of unique authorities from the

@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/holiman/uint256"
 )
@@ -324,8 +325,11 @@ func (l *list) Add(tx *types.Transaction, priceBump uint64) (bool, *types.Transa
 			return false, nil
 		}
 	}
-	// Add new tx cost to totalcost
-	cost, overflow := uint256.FromBig(tx.Cost())
+	// Add new tx cost to totalcost. EIP-8141 frame transactions use the
+	// shared sender-cost definition (now=0: state-free, structural prefix)
+	// so totalcost matches the admission gate and ExistingCost; now must be
+	// fixed here because the list has no head context.
+	cost, overflow := uint256.FromBig(core.FrameTxSenderCost(tx, 0))
 	if overflow {
 		return false, nil
 	}
@@ -470,7 +474,7 @@ func (l *list) LastElement() *types.Transaction {
 // total cost of all transactions.
 func (l *list) subTotalCost(txs []*types.Transaction) {
 	for _, tx := range txs {
-		_, underflow := l.totalcost.SubOverflow(l.totalcost, uint256.MustFromBig(tx.Cost()))
+		_, underflow := l.totalcost.SubOverflow(l.totalcost, uint256.MustFromBig(core.FrameTxSenderCost(tx, 0)))
 		if underflow {
 			panic("totalcost underflow")
 		}

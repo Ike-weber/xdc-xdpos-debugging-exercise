@@ -34,6 +34,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/internal/telemetry"
+	"github.com/ethereum/go-ethereum/log"
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/ethereum/go-ethereum/trie"
 	"github.com/holiman/uint256"
@@ -375,8 +376,9 @@ func MakeReceipt(evm *vm.EVM, result *ExecutionResult, statedb *state.StateDB, b
 		receipt.BlobGasPrice = evm.Context.BlobBaseFee
 	}
 
-	// If the transaction created a contract, store the creation address in the receipt.
-	if tx.To() == nil {
+	// If the transaction created a contract, store the creation address in
+	// the receipt. Frame transactions never create contracts.
+	if tx.To() == nil && tx.Type() != types.FrameTxType {
 		receipt.ContractAddress = crypto.CreateAddress(evm.TxContext.Origin, tx.Nonce())
 	}
 
@@ -386,6 +388,31 @@ func MakeReceipt(evm *vm.EVM, result *ExecutionResult, statedb *state.StateDB, b
 	receipt.BlockHash = blockHash
 	receipt.BlockNumber = blockNumber
 	receipt.TransactionIndex = uint(statedb.TxIndex())
+
+	// EIP-8141: attach the frame receipts and the fee payer. The
+	// transaction's logs are the concatenation of the frame logs in frame
+	// order (the driver discards rolled-back logs via the state journal), so
+	// the per-frame grouping must partition receipt.Logs exactly.
+	if tx.Type() == types.FrameTxType {
+		if result.Payer != nil {
+			receipt.Payer = result.Payer
+		}
+		if len(result.FrameReceipts) > 0 {
+			receipt.FrameReceipts = make([]*types.FrameReceipt, len(result.FrameReceipts))
+			frameLogCount := 0
+			for i := range result.FrameReceipts {
+				receipt.FrameReceipts[i] = &result.FrameReceipts[i]
+				frameLogCount += len(result.FrameReceipts[i].Logs)
+			}
+			if frameLogCount != len(receipt.Logs) {
+				log.Error("FrameTx receipt log mismatch", "tx", tx.Hash(),
+					"frameLogs", frameLogCount, "txLogs", len(receipt.Logs))
+			}
+			// The payload carries no transaction-level status; derive one
+			// from the per-frame statuses for interfaces that need it.
+			receipt.Status = types.DeriveFrameTxStatus(receipt.FrameReceipts)
+		}
+	}
 	return receipt
 }
 

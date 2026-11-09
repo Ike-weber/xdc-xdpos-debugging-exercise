@@ -539,6 +539,10 @@ const (
 
 	// NonceChangeSelfdestruct resets the nonce to zero on a self-destruct.
 	NonceChangeSelfdestruct NonceChangeReason = 7
+
+	// NonceChangeApproval is the nonce change due to an EIP-8141 frame
+	// transaction APPROVE.
+	NonceChangeApproval NonceChangeReason = 8
 )
 
 // CodeChangeReason is used to indicate the reason for a code change.

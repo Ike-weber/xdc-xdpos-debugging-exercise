@@ -213,6 +213,21 @@ const (
 	LOG4
 )
 
+// 0xaa - EIP-8141 frame transactions.
+const (
+	APPROVE OpCode = 0xaa
+)
+
+// 0xb0 range - EIP-8141 frame introspection.
+const (
+	TXPARAM OpCode = 0xb0 + iota
+	FRAMEDATALOAD
+	FRAMEDATACOPY
+	FRAMEPARAM
+	SIGPARAM
+	SIGDATACOPY
+)
+
 // 0xd0 range - eof operations.
 const (
 	DATALOAD  OpCode = 0xd0
@@ -418,6 +433,17 @@ var opCodeToString = [256]string{
 	LOG3: "LOG3",
 	LOG4: "LOG4",
 
+	// 0xaa - EIP-8141 frame transactions.
+	APPROVE: "APPROVE",
+
+	// 0xb0 range - EIP-8141 frame introspection.
+	TXPARAM:       "TXPARAM",
+	FRAMEDATALOAD: "FRAMEDATALOAD",
+	FRAMEDATACOPY: "FRAMEDATACOPY",
+	FRAMEPARAM:    "FRAMEPARAM",
+	SIGPARAM:      "SIGPARAM",
+	SIGDATACOPY:   "SIGDATACOPY",
+
 	// 0xd range - eof ops.
 	DATALOAD:  "DATALOAD",
 	DATALOADN: "DATALOADN",
@@ -607,6 +633,13 @@ var stringToOp = map[string]OpCode{
 	"LOG2":            LOG2,
 	"LOG3":            LOG3,
 	"LOG4":            LOG4,
+	"APPROVE":         APPROVE,
+	"TXPARAM":         TXPARAM,
+	"FRAMEDATALOAD":   FRAMEDATALOAD,
+	"FRAMEDATACOPY":   FRAMEDATACOPY,
+	"FRAMEPARAM":      FRAMEPARAM,
+	"SIGPARAM":        SIGPARAM,
+	"SIGDATACOPY":     SIGDATACOPY,
 	"DATALOAD":        DATALOAD,
 	"DATALOADN":       DATALOADN,
 	"DATASIZE":        DATASIZE,

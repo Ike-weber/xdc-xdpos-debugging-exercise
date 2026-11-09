@@ -24,6 +24,8 @@ import (
 	"math/big"
 	"unsafe"
 
+	"encoding/json"
+
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -72,6 +74,59 @@ type Receipt struct {
 	BlockHash        common.Hash `json:"blockHash,omitempty"`
 	BlockNumber      *big.Int    `json:"blockNumber,omitempty"`
 	TransactionIndex uint        `json:"transactionIndex"`
+
+	// EIP-8141 frame-transaction fields. Payer is the account that paid the
+	// transaction's fees; FrameReceipts holds one entry per executed frame
+	// ([status, [execution, state], logs] in the consensus payload). Both are
+	// nil for non-frame transactions.
+	Payer         *common.Address `json:"payer,omitempty"`
+	FrameReceipts []*FrameReceipt `json:"frameReceipts,omitempty"`
+}
+
+// FrameReceipt is the EIP-8141 per-frame receipt. The consensus encoding is
+// [status, [execution_gas_used, state_gas_used], logs]. Status is 0 for a
+// failed frame, 1 for a successful frame and 0x2 for a frame skipped due to
+// a failed atomic batch.
+type FrameReceipt struct {
+	Status           uint8  `json:"status"`
+	GasUsedExecution uint64 `json:"-"`
+	GasUsedState     uint64 `json:"-"`
+	Logs             []*Log `json:"logs"`
+}
+
+// frameGasUsedRLP is the consensus [execution, state] gas pair of a frame receipt.
+type frameGasUsedRLP struct {
+	Execution uint64
+	State     uint64
+}
+
+// frameReceiptRLP is the consensus encoding of a single FrameReceipt.
+type frameReceiptRLP struct {
+	Status  uint8
+	GasUsed frameGasUsedRLP
+	Logs    []*Log
+}
+
+// frameReceiptPayloadRLP is the EIP-8141 ReceiptPayload: it replaces the
+// classic receipt body for frame transactions.
+//
+//	[cumulative_gas_used, payer, [frame_receipt, ...]]
+type frameReceiptPayloadRLP struct {
+	CumulativeGasUsed uint64
+	Payer             common.Address
+	FrameReceipts     []*frameReceiptRLP
+}
+
+// DeriveFrameTxStatus derives a transaction-level status from the per-frame
+// statuses, for interfaces that present a single status. The ReceiptPayload
+// itself carries no transaction-level status (EIP-8141 Receipt Encoding).
+func DeriveFrameTxStatus(frames []*FrameReceipt) uint64 {
+	for _, fr := range frames {
+		if fr != nil && fr.Status == uint8(ReceiptStatusFailed) {
+			return ReceiptStatusFailed
+		}
+	}
+	return ReceiptStatusSuccessful
 }
 
 type receiptMarshaling struct {
@@ -85,6 +140,50 @@ type receiptMarshaling struct {
 	BlobGasPrice      *hexutil.Big
 	BlockNumber       *hexutil.Big
 	TransactionIndex  hexutil.Uint
+	Payer             common.Address
+}
+
+// MarshalJSON marshals as JSON.
+func (f FrameReceipt) MarshalJSON() ([]byte, error) {
+	type FrameReceipt struct {
+		Status           hexutil.Uint64 `json:"status"`
+		GasUsedExecution hexutil.Uint64 `json:"execution"`
+		GasUsedState     hexutil.Uint64 `json:"state"`
+		Logs             []*Log         `json:"logs"`
+	}
+	var enc FrameReceipt
+	enc.Status = hexutil.Uint64(f.Status)
+	enc.GasUsedExecution = hexutil.Uint64(f.GasUsedExecution)
+	enc.GasUsedState = hexutil.Uint64(f.GasUsedState)
+	enc.Logs = f.Logs
+	return json.Marshal(&enc)
+}
+
+// UnmarshalJSON unmarshals from JSON.
+func (f *FrameReceipt) UnmarshalJSON(input []byte) error {
+	type FrameReceipt struct {
+		Status           *hexutil.Uint64 `json:"status"`
+		GasUsedExecution *hexutil.Uint64 `json:"execution"`
+		GasUsedState     *hexutil.Uint64 `json:"state"`
+		Logs             []*Log          `json:"logs"`
+	}
+	var dec FrameReceipt
+	if err := json.Unmarshal(input, &dec); err != nil {
+		return err
+	}
+	if dec.Status != nil {
+		f.Status = uint8(*dec.Status)
+	}
+	if dec.GasUsedExecution != nil {
+		f.GasUsedExecution = uint64(*dec.GasUsedExecution)
+	}
+	if dec.GasUsedState != nil {
+		f.GasUsedState = uint64(*dec.GasUsedState)
+	}
+	if dec.Logs != nil {
+		f.Logs = dec.Logs
+	}
+	return nil
 }
 
 // receiptRLP is the consensus encoding of a receipt.
@@ -100,6 +199,10 @@ type storedReceiptRLP struct {
 	PostStateOrStatus []byte
 	CumulativeGasUsed uint64
 	Logs              []*Log
+	// EIP-8141 frame-transaction fields. Optional trailing fields: older
+	// stored receipts decode with both left nil.
+	Payer         *common.Address    `rlp:"optional"`
+	FrameReceipts []*frameReceiptRLP `rlp:"optional"`
 }
 
 // NewReceipt creates a barebone transaction receipt, copying the init fields.
@@ -121,6 +224,20 @@ func NewReceipt(root []byte, failed bool, cumulativeGasUsed uint64) *Receipt {
 // EncodeRLP implements rlp.Encoder, and flattens the consensus fields of a receipt
 // into an RLP stream. If no post state is present, byzantium fork is assumed.
 func (r *Receipt) EncodeRLP(w io.Writer) error {
+	if r.Type == FrameTxType {
+		buf := encodeBufferPool.Get().(*bytes.Buffer)
+		defer encodeBufferPool.Put(buf)
+		buf.Reset()
+		buf.WriteByte(r.Type)
+		payload, err := r.framePayload()
+		if err != nil {
+			return err
+		}
+		if err := rlp.Encode(buf, payload); err != nil {
+			return err
+		}
+		return rlp.Encode(w, buf.Bytes())
+	}
 	data := &receiptRLP{r.statusEncoding(), r.CumulativeGasUsed, r.Bloom, r.Logs}
 	if r.Type == LegacyTxType {
 		return rlp.Encode(w, data)
@@ -134,6 +251,61 @@ func (r *Receipt) EncodeRLP(w io.Writer) error {
 	return rlp.Encode(w, buf.Bytes())
 }
 
+// framePayload builds the EIP-8141 ReceiptPayload from the receipt's fields.
+// It returns an error if any frame receipt is nil; malformed receipts must
+// not be silently omitted or encoded with dropped frames.
+func (r *Receipt) framePayload() (*frameReceiptPayloadRLP, error) {
+	payer := common.Address{}
+	if r.Payer != nil {
+		payer = *r.Payer
+	}
+	payload := &frameReceiptPayloadRLP{
+		CumulativeGasUsed: r.CumulativeGasUsed,
+		Payer:             payer,
+		FrameReceipts:     make([]*frameReceiptRLP, len(r.FrameReceipts)),
+	}
+	for i, fr := range r.FrameReceipts {
+		if fr == nil {
+			return nil, fmt.Errorf("frame receipt %d is nil", i)
+		}
+		payload.FrameReceipts[i] = &frameReceiptRLP{
+			Status: fr.Status,
+			GasUsed: frameGasUsedRLP{
+				Execution: fr.GasUsedExecution,
+				State:     fr.GasUsedState,
+			},
+			Logs: fr.Logs,
+		}
+	}
+	return payload, nil
+}
+
+// setFromFramePayload loads an EIP-8141 ReceiptPayload into the receipt. The
+// payload carries no transaction-level status; interfaces derive one from the
+// per-frame statuses.
+func (r *Receipt) setFromFramePayload(data *frameReceiptPayloadRLP) error {
+	r.CumulativeGasUsed = data.CumulativeGasUsed
+	r.Payer = &data.Payer
+	r.FrameReceipts = make([]*FrameReceipt, len(data.FrameReceipts))
+	for i, fr := range data.FrameReceipts {
+		r.FrameReceipts[i] = &FrameReceipt{
+			Status:           fr.Status,
+			GasUsedExecution: fr.GasUsed.Execution,
+			GasUsedState:     fr.GasUsed.State,
+			Logs:             fr.Logs,
+		}
+	}
+	r.Status = DeriveFrameTxStatus(r.FrameReceipts)
+	// The transaction logs are the concatenation of the frame logs in frame
+	// order; the bloom is recomputed from them.
+	r.Logs = nil
+	for _, fr := range r.FrameReceipts {
+		r.Logs = append(r.Logs, fr.Logs...)
+	}
+	r.Bloom = CreateBloom(r)
+	return nil
+}
+
 // encodeTyped writes the canonical encoding of a typed receipt to w.
 func (r *Receipt) encodeTyped(data *receiptRLP, w *bytes.Buffer) error {
 	w.WriteByte(r.Type)
@@ -142,6 +314,16 @@ func (r *Receipt) encodeTyped(data *receiptRLP, w *bytes.Buffer) error {
 
 // MarshalBinary returns the consensus encoding of the receipt.
 func (r *Receipt) MarshalBinary() ([]byte, error) {
+	if r.Type == FrameTxType {
+		var buf bytes.Buffer
+		buf.WriteByte(r.Type)
+		payload, err := r.framePayload()
+		if err != nil {
+			return nil, err
+		}
+		err = rlp.Encode(&buf, payload)
+		return buf.Bytes(), err
+	}
 	if r.Type == LegacyTxType {
 		return rlp.EncodeToBytes(r)
 	}
@@ -213,6 +395,13 @@ func (r *Receipt) decodeTyped(b []byte) error {
 		}
 		r.Type = b[0]
 		return r.setFromRLP(data)
+	case FrameTxType:
+		var data frameReceiptPayloadRLP
+		if err := rlp.DecodeBytes(b[1:], &data); err != nil {
+			return err
+		}
+		r.Type = b[0]
+		return r.setFromFramePayload(&data)
 	default:
 		return ErrTxTypeNotSupported
 	}
@@ -255,6 +444,16 @@ func (r *Receipt) Size() common.StorageSize {
 	for _, log := range r.Logs {
 		size += common.StorageSize(len(log.Topics)*common.HashLength + len(log.Data))
 	}
+	for _, fr := range r.FrameReceipts {
+		if fr == nil {
+			continue
+		}
+		size += common.StorageSize(unsafe.Sizeof(FrameReceipt{}))
+		size += common.StorageSize(len(fr.Logs)) * common.StorageSize(unsafe.Sizeof(Log{}))
+		for _, log := range fr.Logs {
+			size += common.StorageSize(len(log.Topics)*common.HashLength + len(log.Data))
+		}
+	}
 	return size
 }
 
@@ -291,24 +490,50 @@ func (r *Receipt) DeriveFields(signer Signer, context DeriveReceiptContext) {
 	r.BlockNumber = new(big.Int).SetUint64(context.BlockNumber)
 	r.TransactionIndex = context.TxIndex
 
-	// The contract address can be derived from the transaction itself
-	if context.Tx.To() == nil {
+	// The contract address can be derived from the transaction itself.
+	// Frame transactions create no contract: their payload has no single
+	// recipient (to() == nil) but contract creation does not apply.
+	if context.Tx.To() == nil && context.Tx.Type() != FrameTxType {
 		// Deriving the signer is expensive, only do if it's actually needed
 		from, _ := Sender(signer, context.Tx)
 		r.ContractAddress = crypto.CreateAddress(from, context.Tx.Nonce())
 	} else {
 		r.ContractAddress = common.Address{}
 	}
-	// The derived log fields can simply be set from the block and transaction
+	// The derived log fields can simply be set from the block and transaction.
+	// EIP-8141: for frame transactions the transaction logs are the same
+	// objects as the concatenation of the frame logs in frame order, so the
+	// derivation runs over the frame receipts and r.Logs is rebuilt from
+	// them; this keeps the logIndex sequence consistent and avoids
+	// double-assigning the same *Log.
 	logIndex := context.LogIndex
-	for j := 0; j < len(r.Logs); j++ {
-		r.Logs[j].BlockNumber = context.BlockNumber
-		r.Logs[j].BlockHash = context.BlockHash
-		r.Logs[j].BlockTimestamp = context.BlockTime
-		r.Logs[j].TxHash = r.TxHash
-		r.Logs[j].TxIndex = context.TxIndex
-		r.Logs[j].Index = logIndex
+	derive := func(log *Log) {
+		log.BlockNumber = context.BlockNumber
+		log.BlockHash = context.BlockHash
+		log.BlockTimestamp = context.BlockTime
+		log.TxHash = r.TxHash
+		log.TxIndex = context.TxIndex
+		log.Index = logIndex
 		logIndex++
+	}
+	if len(r.FrameReceipts) > 0 {
+		r.Logs = nil
+		for _, fr := range r.FrameReceipts {
+			if fr == nil {
+				continue
+			}
+			for _, log := range fr.Logs {
+				if log == nil {
+					continue
+				}
+				derive(log)
+				r.Logs = append(r.Logs, log)
+			}
+		}
+	} else {
+		for j := 0; j < len(r.Logs); j++ {
+			derive(r.Logs[j])
+		}
 	}
 	// Also derive the Bloom if not derived yet
 	r.Bloom = CreateBloom(r)
@@ -321,19 +546,27 @@ type ReceiptForStorage Receipt
 // EncodeRLP implements rlp.Encoder, and flattens all content fields of a receipt
 // into an RLP stream.
 func (r *ReceiptForStorage) EncodeRLP(_w io.Writer) error {
-	w := rlp.NewEncoderBuffer(_w)
-	outerList := w.List()
-	w.WriteBytes((*Receipt)(r).statusEncoding())
-	w.WriteUint64(r.CumulativeGasUsed)
-	logList := w.List()
-	for _, log := range r.Logs {
-		if err := log.EncodeRLP(w); err != nil {
+	stored := &storedReceiptRLP{
+		PostStateOrStatus: (*Receipt)(r).statusEncoding(),
+		CumulativeGasUsed: r.CumulativeGasUsed,
+		Logs:              r.Logs,
+	}
+	if len(r.FrameReceipts) > 0 {
+		// For frame receipts the top-level logs are exactly the concatenation
+		// of the frame logs (enforced at receipt construction), so they are
+		// not stored again; DecodeRLP rebuilds them from the frame receipts.
+		// Receipts with a payer but no frames keep their top-level logs.
+		stored.Logs = nil
+		payload, err := (*Receipt)(r).framePayload()
+		if err != nil {
 			return err
 		}
+		stored.Payer = r.Payer
+		stored.FrameReceipts = payload.FrameReceipts
+	} else if r.Payer != nil {
+		stored.Payer = r.Payer
 	}
-	w.ListEnd(logList)
-	w.ListEnd(outerList)
-	return w.Flush()
+	return rlp.Encode(_w, stored)
 }
 
 // DecodeRLP implements rlp.Decoder, and loads both consensus and implementation
@@ -348,7 +581,28 @@ func (r *ReceiptForStorage) DecodeRLP(s *rlp.Stream) error {
 	}
 	r.CumulativeGasUsed = stored.CumulativeGasUsed
 	r.Logs = stored.Logs
-
+	if stored.Payer != nil || stored.FrameReceipts != nil {
+		r.Payer = stored.Payer
+		r.FrameReceipts = make([]*FrameReceipt, len(stored.FrameReceipts))
+		for i, fr := range stored.FrameReceipts {
+			r.FrameReceipts[i] = &FrameReceipt{
+				Status:           fr.Status,
+				GasUsedExecution: fr.GasUsed.Execution,
+				GasUsedState:     fr.GasUsed.State,
+				Logs:             fr.Logs,
+			}
+		}
+		// Frame receipts are stored without the duplicated top-level log
+		// list (and, for the empty frame list, with an empty one): the
+		// transaction logs are the concatenation of the frame logs in frame
+		// order. M6-era stored receipts that did duplicate the logs decode
+		// to the same result, since the top-level list was the same
+		// concatenation.
+		r.Logs = nil
+		for _, fr := range r.FrameReceipts {
+			r.Logs = append(r.Logs, fr.Logs...)
+		}
+	}
 	return nil
 }
 
@@ -370,6 +624,14 @@ func (rs Receipts) EncodeIndex(i int, w *bytes.Buffer) {
 	switch r.Type {
 	case AccessListTxType, DynamicFeeTxType, BlobTxType, SetCodeTxType:
 		rlp.Encode(w, data)
+	case FrameTxType:
+		// EncodeIndex cannot return an error; a malformed frame receipt
+		// (nil frame) writes nothing, following the existing convention
+		// below — the receipt root will not match any valid block. All
+		// error-returning encoders reject such receipts.
+		if payload, err := r.framePayload(); err == nil {
+			rlp.Encode(w, payload)
+		}
 	default:
 		// For unsupported types, write nothing. Since this is for
 		// DeriveSha, the error will be caught matching the derived hash

@@ -130,6 +130,10 @@ type EVM struct {
 	readOnly   bool   // Whether to throw on stateful modifications
 	returnData []byte // Last CALL's return data for subsequent reuse
 
+	// frameCtx carries the EIP-8141 frame-transaction execution state. It is
+	// non-nil only while a frame transaction is being executed.
+	frameCtx *FrameContext
+
 	arena *stackArena
 }
 
@@ -161,6 +165,8 @@ func NewEVM(blockCtx BlockContext, statedb StateDB, chainConfig *params.ChainCon
 	// gas costs vs canonical and the state root diverges at every block.
 	isXDC := evm.chainConfig.IsXDC()
 	switch {
+	case evm.chainRules.IsFrameTx:
+		evm.table = &frameTxInstructionSet
 	case evm.chainRules.IsBogota:
 		evm.table = &bogotaInstructionSet
 	case evm.chainRules.IsAmsterdam:

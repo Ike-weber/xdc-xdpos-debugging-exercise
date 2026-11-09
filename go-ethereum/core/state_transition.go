@@ -39,6 +39,15 @@ type ExecutionResult struct {
 	MaxUsedGas uint64 // Maximum gas consumed during execution, excluding gas refunds.
 	Err        error  // Any error encountered during the execution(listed in core/vm/errors.go)
 	ReturnData []byte // Returned data from evm(function result or data supplied with revert opcode)
+
+	// FrameReceipts holds the per-frame execution results of an EIP-8141
+	// frame transaction ([status, gas_used{execution,state}, logs]); nil for
+	// all other transaction types.
+	FrameReceipts []vm.FrameReceipt
+
+	// Payer is the account that paid the transaction's fees for an EIP-8141
+	// frame transaction; nil for all other transaction types.
+	Payer *common.Address
 }
 
 // Unwrap returns the internal evm error which allows us for further
@@ -323,6 +332,11 @@ type Message struct {
 	BlobHashes            []common.Hash
 	SetCodeAuthorizations []types.SetCodeAuthorization
 
+	// FrameTx is the EIP-8141 frame payload for frame transactions, nil for
+	// all other transaction types. When set, the state transition executes
+	// the frame loop instead of an ordinary top-level call.
+	FrameTx *types.FrameTx
+
 	// When SkipNonceChecks is true, the message nonce is not checked against the
 	// account nonce in state.
 	//
@@ -382,6 +396,7 @@ func TransactionToMessage(tx *types.Transaction, s types.Signer, baseFee *big.In
 		Data:                  tx.Data(),
 		AccessList:            tx.AccessList(),
 		SetCodeAuthorizations: tx.SetCodeAuthorizations(),
+		FrameTx:               tx.FramePayload(),
 		SkipNonceChecks:       false,
 		SkipTransactionChecks: false,
 		BlobHashes:            tx.BlobHashes(),
@@ -389,6 +404,14 @@ func TransactionToMessage(tx *types.Transaction, s types.Signer, baseFee *big.In
 	}
 	// If baseFee provided, set gasPrice to effectiveGasPrice.
 	if baseFee != nil {
+		if ftx := tx.FramePayload(); ftx != nil {
+			// EIP-8141 "Fee budget": frame transactions use the aggregate
+			// max_fee budget; the per-gas price is base_fee +
+			// max_priority_fee // max_gas (see FrameTx.EffectiveGasPrice),
+			// not the EIP-1559 min(feeCap, baseFee+tipCap) formula.
+			msg.GasPrice = uint256.MustFromBig(ftx.EffectiveGasPrice(baseFee))
+			return msg, nil
+		}
 		effectiveGasPrice := new(big.Int).Add(baseFee, txGasTipCap)
 		if effectiveGasPrice.Cmp(txGasFeeCap) > 0 {
 			effectiveGasPrice = txGasFeeCap
@@ -749,6 +772,14 @@ func (st *stateTransition) execute() (*ExecutionResult, error) {
 		contractCreation = msg.To == nil
 		floorDataGas     uint64
 	)
+
+	// EIP-8141 frame transactions execute the frame loop instead of the
+	// ordinary top-level call: the sender's nonce is not incremented here
+	// (only APPRVE increments it) and no upfront buy-gas happens (the
+	// payer, once set by APPRVE, covers the maximum fee).
+	if msg.FrameTx != nil {
+		return st.executeFrameTx(rules)
+	}
 	// Validate the message and pre-pay gas.
 	if err := st.preCheck(rules); err != nil {
 		return nil, err

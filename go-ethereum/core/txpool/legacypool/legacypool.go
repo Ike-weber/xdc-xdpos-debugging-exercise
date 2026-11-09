@@ -260,6 +260,7 @@ type LegacyPool struct {
 	currentState  *state.StateDB               // Current state in the blockchain head
 	pendingNonces *noncer                      // Pending state tracking virtual nonces
 	reserver      txpool.Reserver              // Address reserver to ensure exclusivity across subpools
+	frameRes      *frameReservations           // EIP-8141 payer reservations for pending frame transactions
 
 	pending map[common.Address]*list // All currently processable transactions
 	queue   *queue
@@ -303,6 +304,7 @@ func New(config Config, chain BlockChain) *LegacyPool {
 		reorgDoneCh:     make(chan chan struct{}),
 		reorgShutdownCh: make(chan struct{}),
 		initDoneCh:      make(chan struct{}),
+		frameRes:        newFrameReservations(),
 	}
 	pool.priced = newPricedList(pool.all)
 
@@ -328,6 +330,15 @@ func (pool *LegacyPool) FilterType(kind byte) bool {
 	switch kind {
 	case types.LegacyTxType, types.AccessListTxType, types.DynamicFeeTxType, types.SetCodeTxType:
 		return true
+	case types.FrameTxType:
+		// EIP-8141: frame transactions are routed to this pool only while
+		// the FrameTx fork is active at the current head. Fork-inactive
+		// chains keep rejecting type 0x06 here (identical external behavior
+		// to the old static gate); fork-active chains pass it through to
+		// validateTxBasics' Accept mask and ValidateTransaction's fork rules,
+		// which enforce signature, gas, fee, and sponsorship validation.
+		head := pool.currentHead.Load()
+		return head != nil && pool.chainconfig.IsFrameTx(head.Number, head.Time)
 	default:
 		return false
 	}
@@ -594,13 +605,21 @@ func (pool *LegacyPool) ValidateTxBasics(tx *types.Transaction) error {
 	if tx.IsSpecialTransaction() {
 		minTip = new(big.Int) // zero — price-exempt
 	}
+	accept := uint8(0) |
+		1<<types.LegacyTxType |
+		1<<types.AccessListTxType |
+		1<<types.DynamicFeeTxType |
+		1<<types.SetCodeTxType
+	// EIP-8141: frame transactions enter the pool only once the FrameTx fork
+	// is active at the head. Every preset configuration leaves FrameTxTime
+	// unset, so the accept bit stays off and the pool keeps rejecting the
+	// type (the static fork gate is a second, independent layer).
+	if head := pool.currentHead.Load(); head != nil && pool.chainconfig.IsFrameTx(head.Number, head.Time) {
+		accept |= 1 << types.FrameTxType
+	}
 	opts := &txpool.ValidationOptions{
-		Config: pool.chainconfig,
-		Accept: 0 |
-			1<<types.LegacyTxType |
-			1<<types.AccessListTxType |
-			1<<types.DynamicFeeTxType |
-			1<<types.SetCodeTxType,
+		Config:  pool.chainconfig,
+		Accept:  accept,
 		MaxSize: txMaxSize,
 		MinTip:  minTip,
 	}
@@ -640,14 +659,36 @@ func (pool *LegacyPool) validateTx(tx *types.Transaction) error {
 		ExistingCost: func(addr common.Address, nonce uint64) *big.Int {
 			if list := pool.pending[addr]; list != nil {
 				if tx := list.txs.Get(nonce); tx != nil {
-					return tx.Cost()
+					// EIP-8141: share the frame sender-cost definition with
+					// the admission gate (raw tx.Cost() would multiply the
+					// frame fee cap by ~200k gas and produce negative
+					// bumps). now=0 — the state-free structural view — so
+					// that prev equals the transaction's totalcost
+					// contribution exactly, even for a sponsored tx whose
+					// expiry deadline passed while still pending (its
+					// totalcost entry was recorded with now=0; the head-time
+					// view would temporarily reclassify it as unsponsored
+					// and understate the replacement bump by up to feeCap).
+					return core.FrameTxSenderCost(tx, 0)
 				}
 			}
 			return nil
 		},
+		Now: headTime(pool),
 	}
 	if err := txpool.ValidateTransactionWithState(tx, pool.signer, opts); err != nil {
 		return err
+	}
+	// EIP-8141: simulate the public-mempool validation prefix against an
+	// isolated state copy and reject trace-rule violations (banned opcodes,
+	// disallowed storage access, illegal call targets, reverting validation
+	// frames, missing APPROVEs). Inert while the FrameTx fork is inactive.
+	if tx.Type() == types.FrameTxType {
+		if head := pool.currentHead.Load(); head != nil && pool.chainconfig.IsFrameTx(head.Number, head.Time) {
+			if err := core.SimulateFrameValidation(pool.currentState, pool.chainconfig, head, tx); err != nil {
+				return err
+			}
+		}
 	}
 	return pool.validateAuth(tx)
 }
@@ -773,6 +814,7 @@ func (pool *LegacyPool) promoteSpecialTx(from common.Address, tx *types.Transact
 				"nonce", tx.Nonce(), "from", from, "oldHash", old.Hash(), "newHash", tx.Hash())
 		}
 		pool.all.Remove(old.Hash())
+		pool.releaseFrameReservations(old)
 		pool.priced.Removed(1)
 		pendingReplaceMeter.Mark(1)
 	}
@@ -945,6 +987,38 @@ func (pool *LegacyPool) add(tx *types.Transaction) (replaced bool, err error) {
 			return false, ErrTxPoolOverflow
 		}
 
+		// EIP-8141 eviction ordering: expired frame transactions are
+		// evicted before price-based selection ("invalid transactions
+		// first" — an expired expiry deadline makes the transaction
+		// unexecutable, see the expiry verifier runtime).
+		if pool.chainconfig.IsFrameTx(pool.currentHead.Load().Number, pool.currentHead.Load().Time) {
+			pool.evictExpiredFrameTxs()
+		}
+
+		// EIP-8141 eviction ordering, second tier: among transactions
+		// with expiry deadlines, prefer evicting the nearest deadline
+		// before falling back to lowest-priority eviction.
+		if need := pool.all.Slots() - int(pool.config.GlobalSlots+pool.config.GlobalQueue) + numSlots(tx); need > 0 {
+			for _, info := range pool.frameRes.nearestExpiryReservations(pool.currentHead.Load().Time, need) {
+				var victim common.Hash
+				if l := pool.pending[info.sender]; l != nil {
+					if t := l.txs.Get(info.nonce); t != nil {
+						victim = t.Hash()
+					}
+				}
+				if victim == (common.Hash{}) {
+					if l, ok := pool.queue.get(info.sender); ok {
+						if t := l.txs.Get(info.nonce); t != nil {
+							victim = t.Hash()
+						}
+					}
+				}
+				if victim != (common.Hash{}) {
+					pool.removeTx(victim, false, true)
+				}
+			}
+		}
+
 		// New transaction is better than our worse ones, make room for it.
 		// If we can't make enough room for new one, abort the operation.
 		drop, success := pool.priced.Discard(pool.all.Slots() - int(pool.config.GlobalSlots+pool.config.GlobalQueue) + numSlots(tx))
@@ -988,6 +1062,61 @@ func (pool *LegacyPool) add(tx *types.Transaction) (replaced bool, err error) {
 		}
 	}
 
+	// EIP-8141 payer reservations: the validation prefix was already
+	// simulated in validateTx (B4); here the payer's pending max-fee exposure
+	// is accounted. These checks are non-mutating and precede any pool
+	// mutation; reservations are taken only after the insertion below
+	// succeeds, so failed admissions cannot leak reservations. Inert while
+	// the FrameTx fork is inactive (validateTx rejects the type earlier).
+	var frameInfo *frameReservation
+	if tx.Type() == types.FrameTxType {
+		if head := pool.currentHead.Load(); head != nil && pool.chainconfig.IsFrameTx(head.Number, head.Time) {
+			ftx := tx.FramePayload()
+			info, err := frameTxPayerInfo(ftx, pool.currentState, head.Time)
+			if err != nil {
+				return false, err
+			}
+			frameInfo = info
+			balance := pool.currentState.GetBalance(info.payer).ToBig()
+			// Canonical paymaster instances additionally commit their
+			// pending delayed withdrawal (storage slot 1) against the
+			// reservation formula; zero for every other payer class.
+			withdrawal := pendingWithdrawalAmount(pool.currentState, info.payer, info.class)
+			// An existing frame transaction from this sender at the same nonce
+			// (pending or queued) is a replacement, not a competing admission:
+			// its reservation is shifted, not double-counted.
+			var oldTx *types.Transaction
+			if l := pool.pending[from]; l != nil {
+				oldTx = l.txs.Get(tx.Nonce())
+			}
+			if oldTx == nil {
+				if l, ok := pool.queue.get(from); ok {
+					oldTx = l.txs.Get(tx.Nonce())
+				}
+			}
+			switch {
+			case oldTx != nil:
+				if err := pool.frameRes.checkReplace(from, oldTx, tx, ftx, info, balance, withdrawal, pool.config.PriceBump); err != nil {
+					return false, err
+				}
+			case pool.frameSenderPending(from):
+				// Specification: at most one PENDING frame transaction per
+				// sender (a same-nonce replacement was handled above). The
+				// guard is PENDING-only: a queued (gapped) frame transaction
+				// holds a payer reservation but must not refuse the sender's
+				// further admissions — otherwise a gapped frame tx would
+				// brick the sender's fillable nonces (self-inflicted
+				// deadlock). The one-pending invariant is enforced at
+				// promotion time instead.
+				return false, ErrFrameSenderPendingLimit
+			default:
+				if err := pool.frameRes.checkAdmit(info, balance, withdrawal); err != nil {
+					return false, err
+				}
+			}
+		}
+	}
+
 	// Try to replace an existing transaction in the pending pool
 	if list := pool.pending[from]; list != nil && list.Contains(tx.Nonce()) {
 		// Nonce already pending, check if required price bump is met
@@ -1001,6 +1130,17 @@ func (pool *LegacyPool) add(tx *types.Transaction) (replaced bool, err error) {
 			pool.all.Remove(old.Hash())
 			pool.priced.Removed(1)
 			pendingReplaceMeter.Mark(1)
+			// EIP-8141: shift the payer reservation atomically with the
+			// replacement; a non-frame replacement releases the frame
+			// reservation entirely.
+			if frameInfo != nil {
+				pool.frameRes.applyReplacement(from, frameInfo)
+			} else {
+				// A non-frame replacement displaces the frame transaction at
+				// this exact nonce; release only that reservation (the
+				// sender's other frame reservations, if any, stay intact).
+				pool.frameRes.release(from, old.Nonce())
+			}
 		}
 		pool.all.Add(tx)
 		pool.priced.Put(tx)
@@ -1015,6 +1155,12 @@ func (pool *LegacyPool) add(tx *types.Transaction) (replaced bool, err error) {
 	replaced, err = pool.enqueueTx(hash, tx, true)
 	if err != nil {
 		return false, err
+	}
+	if frameInfo != nil {
+		// The transaction is admitted (queued or promotable): take the
+		// reservation. A queued replacement it displaced was released through
+		// removeTx inside enqueueTx.
+		pool.frameRes.take(from, frameInfo)
 	}
 
 	log.Trace("Pooled new future transaction", "hash", hash, "from", from, "to", tx.To())
@@ -1083,6 +1229,7 @@ func (pool *LegacyPool) promoteTx(addr common.Address, hash common.Hash, tx *typ
 	inserted, old := list.Add(tx, pool.config.PriceBump)
 	if !inserted {
 		// An older transaction was better, discard this
+		pool.releaseFrameReservations(tx)
 		pool.all.Remove(hash)
 		pool.priced.Removed(1)
 		pendingDiscardMeter.Mark(1)
@@ -1090,6 +1237,7 @@ func (pool *LegacyPool) promoteTx(addr common.Address, hash common.Hash, tx *typ
 	}
 	// Otherwise discard any previous transaction and mark this
 	if old != nil {
+		pool.releaseFrameReservations(old)
 		pool.all.Remove(old.Hash())
 		pool.priced.Removed(1)
 		pendingReplaceMeter.Mark(1)
@@ -1266,6 +1414,64 @@ func (pool *LegacyPool) Has(hash common.Hash) bool {
 	return pool.all.Get(hash) != nil
 }
 
+// releaseFrameReservations releases the frame payer reservation held by each
+// frame transaction in txs, keyed by the transaction's recovered sender and
+// nonce. Every removal path routes through here so a reservation is released
+// at most once (release is idempotent per (sender, nonce)); reservations of
+// the sender's other frame transactions stay intact.
+func (pool *LegacyPool) releaseFrameReservations(txs ...*types.Transaction) {
+	for _, tx := range txs {
+		if tx.Type() != types.FrameTxType {
+			continue
+		}
+		if from, err := types.Sender(pool.signer, tx); err == nil {
+			pool.frameRes.release(from, tx.Nonce())
+		}
+	}
+}
+
+// frameSenderPending reports whether the sender currently has a frame
+// transaction in the pending pool. The specification admits at most one
+// PENDING frame transaction per sender; queued frame transactions (which
+// hold a payer reservation) do not count. The pool mutex must be held.
+func (pool *LegacyPool) frameSenderPending(sender common.Address) bool {
+	list := pool.pending[sender]
+	if list == nil {
+		return false
+	}
+	for _, tx := range list.Flatten() {
+		if tx.Type() == types.FrameTxType {
+			return true
+		}
+	}
+	return false
+}
+
+// evictExpiredFrameTxs removes pending frame transactions whose expiry
+// deadline has passed at the current head time. This is the first tier of
+// the specification eviction ordering (invalid transactions first, then
+// nearest expiry, then lowest priority); the remaining tiers are served by
+// the priced list, which drops lowest-priced transactions.
+func (pool *LegacyPool) evictExpiredFrameTxs() {
+	head := pool.currentHead.Load()
+	if head == nil {
+		return
+	}
+	for _, info := range pool.frameRes.expiredReservations(head.Time) {
+		if l := pool.pending[info.sender]; l != nil {
+			if tx := l.txs.Get(info.nonce); tx != nil {
+				pool.removeTx(tx.Hash(), false, true)
+				continue
+			}
+		}
+		if l, ok := pool.queue.get(info.sender); ok {
+			if tx := l.txs.Get(info.nonce); tx != nil {
+				pool.removeTx(tx.Hash(), false, true)
+			}
+		}
+	}
+}
+
 // removeTx removes a single transaction from the queue, moving all subsequent
 // transactions back to the future queue.
 //
@@ -1281,7 +1487,8 @@ func (pool *LegacyPool) removeTx(hash common.Hash, outofbound bool, unreserve bo
 	if tx == nil {
 		return 0
 	}
-	addr, _ := types.Sender(pool.signer, tx) // already validated during insertion
+	pool.releaseFrameReservations(tx)
+	addr, _ := types.Sender(pool.signer, tx) // already validated (and cached)
 
 	// If after deletion there are no more transactions belonging to this account,
 	// relinquish the address reservation. It's a bit convoluted do this, via a
@@ -1636,7 +1843,7 @@ func (pool *LegacyPool) reset(oldHead, newHead *types.Header) {
 // invalidated transactions (low nonce, low balance) are deleted.
 func (pool *LegacyPool) promoteExecutables(accounts []common.Address) []*types.Transaction {
 	gasLimit := pool.currentHead.Load().GasLimit
-	promotable, dropped, removedAddresses := pool.queue.promoteExecutables(accounts, gasLimit, pool.currentState, pool.pendingNonces)
+	promotable, dropped, removedAddresses := pool.queue.promoteExecutables(accounts, gasLimit, pool.currentState, pool.pendingNonces, pool.frameSenderPending)
 
 	// promote all promotable transactions
 	promoted := make([]*types.Transaction, 0, len(promotable))
@@ -1649,6 +1856,9 @@ func (pool *LegacyPool) promoteExecutables(accounts []common.Address) []*types.T
 
 	// remove all removable transactions
 	for _, hash := range dropped {
+		if tx := pool.all.Get(hash); tx != nil {
+			pool.releaseFrameReservations(tx)
+		}
 		pool.all.Remove(hash)
 	}
 	pool.priced.Removed(len(dropped))
@@ -1702,6 +1912,7 @@ func (pool *LegacyPool) truncatePending() {
 					list := pool.pending[offenders[i]]
 
 					caps := list.Cap(list.Len() - 1)
+					pool.releaseFrameReservations(caps...)
 					for _, tx := range caps {
 						// Drop the transaction from the global pools too
 						hash := tx.Hash()
@@ -1727,6 +1938,7 @@ func (pool *LegacyPool) truncatePending() {
 				list := pool.pending[addr]
 
 				caps := list.Cap(list.Len() - 1)
+				pool.releaseFrameReservations(caps...)
 				for _, tx := range caps {
 					// Drop the transaction from the global pools too
 					hash := tx.Hash()
@@ -1751,6 +1963,9 @@ func (pool *LegacyPool) truncateQueue() {
 
 	// Remove all removable transactions from the lookup and global price list
 	for _, hash := range removed {
+		if tx := pool.all.Get(hash); tx != nil {
+			pool.releaseFrameReservations(tx)
+		}
 		pool.all.Remove(hash)
 	}
 	pool.priced.Removed(len(removed))
@@ -1783,6 +1998,7 @@ func (pool *LegacyPool) demoteUnexecutables() {
 			pool.all.Remove(hash)
 			log.Trace("Removed old pending transaction", "hash", hash)
 		}
+		pool.releaseFrameReservations(olds...)
 		// Drop all transactions that are too costly (low balance or out of gas), and queue any invalids back for later
 		drops, invalids := list.Filter(pool.currentState.GetBalance(addr), gasLimit)
 		for _, tx := range drops {
@@ -1790,6 +2006,7 @@ func (pool *LegacyPool) demoteUnexecutables() {
 			pool.all.Remove(hash)
 			log.Trace("Removed unpayable pending transaction", "hash", hash)
 		}
+		pool.releaseFrameReservations(drops...)
 		pendingNofundsMeter.Mark(int64(len(drops)))
 
 		for _, tx := range invalids {
