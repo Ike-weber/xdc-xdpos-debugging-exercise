@@ -18,9 +18,11 @@ package ethapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math/big"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,6 +31,8 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/consensus"
+	"github.com/ethereum/go-ethereum/consensus/beacon"
+	"github.com/ethereum/go-ethereum/consensus/ethash"
 	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/core/filtermaps"
 	"github.com/ethereum/go-ethereum/core/state"
@@ -38,6 +42,7 @@ import (
 	"github.com/ethereum/go-ethereum/event"
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/ethereum/go-ethereum/rpc"
+	"github.com/holiman/uint256"
 )
 
 // TestSetFeeDefaults tests the logic for filling in default fee values works as expected.
@@ -419,7 +424,7 @@ func (b *backendMock) Engine() consensus.Engine { return nil }
 func (b *backendMock) CurrentView() *filtermaps.ChainView           { return nil }
 func (b *backendMock) NewMatcherBackend() filtermaps.MatcherBackend { return nil }
 
-func (b *backendMock) HistoryPruningCutoff() uint64 { return 0 }
+func (b *backendMock) HistoryPruningCutoff() uint64       { return 0 }
 func (b *backendMock) HistoryRetention() HistoryRetention { return HistoryRetention{} }
 
 // XDC-specific methods required by the Backend interface.
@@ -428,3 +433,166 @@ func (b *backendMock) GetRewardByHash(hash common.Hash) map[string]map[string]ma
 }
 func (b *backendMock) BlockChain() *core.BlockChain               { return nil }
 func (b *backendMock) SnapHealStatus() *core.SnapHealStatusFields { return nil }
+
+// TestTransactionArgsFrameTx exercises the EIP-8141 frame transaction paths
+// of the RPC argument handling: JSON parsing, transaction construction, and
+// argument validation.
+func TestTransactionArgsFrameTx(t *testing.T) {
+	sender := common.HexToAddress("0x627306090abab3a6e1400e9345bc60c78a8bef57")
+
+	validFrame := func() types.Frame {
+		return types.Frame{
+			Mode:   types.FrameModeVerify,
+			Limits: types.FrameLimits{Execution: 50000, State: 10000},
+			Value:  uint256.NewInt(0),
+			Data:   []byte{0x01, 0x02},
+		}
+	}
+
+	t.Run("json parses frame fields", func(t *testing.T) {
+		raw := `{
+			"sender":"0x627306090abab3a6e1400e9345bc60c78a8bef57",
+			"frames":[{"mode":"0x1","flags":"0x0","limits":{"execution":"0xc350","state":"0x2710"},"value":"0x0","data":"0x1234"}],
+			"signatures":[{"scheme":"0x0","signer":"0x","msg":"0x","signature":"0xabcd"}],
+			"maxFeePerGas":"0x64","maxPriorityFeePerGas":"0x1"
+		}`
+		var args TransactionArgs
+		if err := json.Unmarshal([]byte(raw), &args); err != nil {
+			t.Fatalf("parse failed: %v", err)
+		}
+		if args.Sender == nil || *args.Sender != sender {
+			t.Fatalf("sender not parsed: %v", args.Sender)
+		}
+		if len(args.Frames) != 1 {
+			t.Fatalf("frames not parsed: %d", len(args.Frames))
+		}
+		frame := args.Frames[0]
+		if frame.Mode != types.FrameModeVerify || frame.Flags != 0 {
+			t.Fatalf("frame mode/flags mismatch: %d/%d", frame.Mode, frame.Flags)
+		}
+		if frame.Limits.Execution != 50000 || frame.Limits.State != 10000 {
+			t.Fatalf("frame limits mismatch: %+v", frame.Limits)
+		}
+		if len(frame.Data) != 2 || frame.Data[0] != 0x12 {
+			t.Fatalf("frame data mismatch: %x", frame.Data)
+		}
+		if len(args.Signatures) != 1 || args.Signatures[0].Scheme != types.FrameSigSchemeArbitrary {
+			t.Fatalf("signatures not parsed: %+v", args.Signatures)
+		}
+		if len(args.Signatures[0].Signature) != 2 {
+			t.Fatalf("signature bytes not parsed: %x", args.Signatures[0].Signature)
+		}
+	})
+
+	t.Run("to transaction builds frame tx", func(t *testing.T) {
+		gas := hexutil.Uint64(21000)
+		nonce := hexutil.Uint64(3)
+		args := TransactionArgs{
+			From:                 &sender,
+			Sender:               &sender,
+			Frames:               []types.Frame{validFrame()},
+			Gas:                  &gas,
+			Nonce:                &nonce,
+			MaxFeePerGas:         (*hexutil.Big)(big.NewInt(100)),
+			MaxPriorityFeePerGas: (*hexutil.Big)(big.NewInt(1)),
+			ChainID:              (*hexutil.Big)(big.NewInt(20118)),
+		}
+		tx := args.ToTransaction(types.LegacyTxType)
+		if tx.Type() != types.FrameTxType {
+			t.Fatalf("wrong tx type %d", tx.Type())
+		}
+		if tx.ChainId().Cmp(big.NewInt(20118)) != 0 || tx.Nonce() != 3 {
+			t.Fatal("scalar fields mismatch")
+		}
+		if tx.Gas() == 0 {
+			t.Fatal("derived gas is zero")
+		}
+		out, err := json.Marshal(tx)
+		if err != nil {
+			t.Fatalf("marshal failed: %v", err)
+		}
+		if !strings.Contains(string(out), `"frames"`) || !strings.Contains(string(out), `"sender"`) {
+			t.Fatalf("frame fields missing in JSON: %s", out)
+		}
+		// The produced transaction must round-trip through the typed codec.
+		if _, err := tx.MarshalBinary(); err != nil {
+			t.Fatalf("binary marshal failed: %v", err)
+		}
+	})
+
+	t.Run("call defaults rejects frames", func(t *testing.T) {
+		args := TransactionArgs{Frames: []types.Frame{validFrame()}}
+		if err := args.CallDefaults(0, nil, big.NewInt(1)); err == nil {
+			t.Fatal("CallDefaults accepted frame args")
+		}
+	})
+
+	// The remaining cases go through setDefaults, which needs a backend.
+	backend := newTestBackend(t, 1, &core.Genesis{
+		Config: params.AllDevChainProtocolChanges,
+		Alloc:  core.GenesisAlloc{},
+	}, beacon.New(ethash.NewFaker()), nil)
+
+	baseArgs := func() *TransactionArgs {
+		gas := hexutil.Uint64(21000)
+		nonce := hexutil.Uint64(3)
+		return &TransactionArgs{
+			From:                 &sender,
+			Sender:               &sender,
+			Frames:               []types.Frame{validFrame()},
+			Gas:                  &gas,
+			Nonce:                &nonce,
+			MaxFeePerGas:         (*hexutil.Big)(big.NewInt(100)),
+			MaxPriorityFeePerGas: (*hexutil.Big)(big.NewInt(1)),
+		}
+	}
+
+	t.Run("setDefaults accepts valid frame args", func(t *testing.T) {
+		args := baseArgs()
+		if err := args.setDefaults(context.Background(), backend, sidecarConfig{}); err != nil {
+			t.Fatalf("valid frame args rejected: %v", err)
+		}
+	})
+
+	t.Run("setDefaults rejects gasPrice with frames", func(t *testing.T) {
+		args := baseArgs()
+		args.GasPrice = (*hexutil.Big)(big.NewInt(5))
+		if err := args.setDefaults(context.Background(), backend, sidecarConfig{}); err == nil {
+			t.Fatal("gasPrice with frames accepted")
+		}
+	})
+
+	t.Run("setDefaults rejects missing sender", func(t *testing.T) {
+		args := baseArgs()
+		args.Sender = nil
+		if err := args.setDefaults(context.Background(), backend, sidecarConfig{}); err == nil {
+			t.Fatal("frame args without sender accepted")
+		}
+	})
+
+	t.Run("setDefaults rejects empty frames", func(t *testing.T) {
+		args := baseArgs()
+		args.Frames = []types.Frame{}
+		if err := args.setDefaults(context.Background(), backend, sidecarConfig{}); err == nil {
+			t.Fatal("empty frames accepted")
+		}
+	})
+
+	t.Run("setDefaults rejects invalid frame payload", func(t *testing.T) {
+		args := baseArgs()
+		bad := validFrame()
+		bad.Mode = 0x3
+		args.Frames = []types.Frame{bad}
+		if err := args.setDefaults(context.Background(), backend, sidecarConfig{}); err == nil {
+			t.Fatal("invalid frame payload accepted")
+		}
+	})
+
+	t.Run("setDefaults rejects blob fee without blobs", func(t *testing.T) {
+		args := baseArgs()
+		args.BlobFeeCap = (*hexutil.Big)(big.NewInt(7))
+		if err := args.setDefaults(context.Background(), backend, sidecarConfig{}); err == nil {
+			t.Fatal("blob fee without blobs accepted")
+		}
+	})
+}
