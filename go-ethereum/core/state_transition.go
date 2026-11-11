@@ -235,6 +235,13 @@ func FloorDataGas(rules params.Rules, from common.Address, to *common.Address, v
 		} else {
 			content += auths * 108
 		}
+		// EIP-8279: each EIP-7702 authorization contributes a static 51 B
+		// seed term: floor = tx_floor + 64×(51×auths + runtime bytes).
+		if auths := uint64(authorizations); auths > (math.MaxUint64-content)/51 {
+			return 0, ErrGasUintOverflow
+		} else {
+			content += auths * 51
+		}
 		if blobs := uint64(blobHashes); blobs > (math.MaxUint64-content)/32 {
 			return 0, ErrGasUintOverflow
 		} else {
@@ -825,6 +832,13 @@ func (st *stateTransition) execute() (*ExecutionResult, error) {
 		return nil, fmt.Errorf("%w: intrinsic cost %v, floor: %v", ErrFloorDataGas, intrinsicGas, floorDataGas)
 	}
 
+	// EIP-8279: install the runtime BAL meter for Bogotá user transactions.
+	// Frame transactions returned to the frame loop earlier, and system
+	// calls never reach execute(), so neither is ever metered.
+	if rules.IsBogota {
+		st.evm.SetBALMeter(vm.NewBALMeter(floorDataGas, msg.GasLimit))
+	}
+
 	// EIP-4762 setup
 	if rules.IsEIP4762 {
 		st.evm.AccessEvents.AddTxOrigin(msg.From)
@@ -1107,6 +1121,18 @@ func (st *stateTransition) settleGas(rules params.Rules, floorDataGas uint64) (g
 		return 0, 0, fmt.Errorf("negative topmost frame state gas usage, %d", st.gasRemaining.UsedStateGas)
 	}
 	txStateGas := uint64(st.gasRemaining.UsedStateGas)
+
+	// EIP-8279: the runtime BAL meter contributes 64 gas per metered byte
+	// on top of the static EIP-8131 floor. The augmented floor binds after
+	// refund accounting, so an EIP-3298 uncapped refund cannot push the
+	// settled gas below it.
+	if rules.IsBogota {
+		if meter := st.evm.BALMeter(); meter != nil {
+			if runtime := meter.RuntimeFloor(); runtime > floorDataGas {
+				floorDataGas = runtime
+			}
+		}
+	}
 
 	// EIP-8037:
 	// tx_gas_used_before_refund = tx.gas - tx_output.gas_left - tx_output.state_gas_reservoir

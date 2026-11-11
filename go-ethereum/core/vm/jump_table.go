@@ -146,6 +146,8 @@ func validate(jt JumpTable) JumpTable {
 
 func newBogotaInstructionSet() JumpTable {
 	instructionSet := newAmsterdamInstructionSet()
+	enable5920(&instructionSet) // EIP-5920 (PAY opcode)
+	enable7709(&instructionSet) // EIP-7709 (BLOCKHASH served from state)
 	return validate(instructionSet)
 }
 

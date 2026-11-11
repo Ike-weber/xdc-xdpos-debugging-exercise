@@ -596,9 +596,15 @@ func (st *stateTransition) settleFrameTx(rules params.Rules, fc *vm.FrameContext
 	gasUsedBeforeRefund := standardGasLimit - unusedGas
 
 	// Storage refund (EIP-3529), capped at 1/5 of the pre-refund usage.
-	refund := gasUsedBeforeRefund / params.RefundQuotientEIP3529
-	if refund > st.state.GetRefund() {
-		refund = st.state.GetRefund()
+	// EIP-3298 (protocol decision D4, approved 2026-11-10): under Bogotá
+	// no refunds apply — align frame settlement with the standard path
+	// (calcRefund) instead of keeping a live 1/5-cap branch.
+	var refund uint64
+	if !rules.IsBogota {
+		refund = gasUsedBeforeRefund / params.RefundQuotientEIP3529
+		if refund > st.state.GetRefund() {
+			refund = st.state.GetRefund()
+		}
 	}
 	gasUsedAfterRefund := gasUsedBeforeRefund - refund
 

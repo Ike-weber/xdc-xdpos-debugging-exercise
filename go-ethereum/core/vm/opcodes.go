@@ -266,6 +266,7 @@ const (
 
 	STATICCALL    OpCode = 0xfa
 	EXTSTATICCALL OpCode = 0xfb
+	PAY           OpCode = 0xfc
 	REVERT        OpCode = 0xfd
 	INVALID       OpCode = 0xfe
 	SELFDESTRUCT  OpCode = 0xff
@@ -477,6 +478,7 @@ var opCodeToString = [256]string{
 
 	STATICCALL:    "STATICCALL",
 	EXTSTATICCALL: "EXTSTATICCALL",
+	PAY:           "PAY",
 	REVERT:        "REVERT",
 	INVALID:       "INVALID",
 	SELFDESTRUCT:  "SELFDESTRUCT",
@@ -661,6 +663,7 @@ var stringToOp = map[string]OpCode{
 	"EXTCALL":         EXTCALL,
 	"EXTDELEGATECALL": EXTDELEGATECALL,
 	"EXTSTATICCALL":   EXTSTATICCALL,
+	"PAY":             PAY,
 	"CALL":            CALL,
 	"RETURN":          RETURN,
 	"CALLCODE":        CALLCODE,
