@@ -57,7 +57,12 @@ func NewAccessEvents() *AccessEvents {
 // Merge is used to merge the access events that were generated during the
 // execution of a tx, with the accumulation of all access events that were
 // generated during the execution of all txs preceding this one in a block.
+// A nil other is a no-op: the EVM records access events only under EIP-4762
+// rules, so pre-4762 executions have nothing to merge.
 func (ae *AccessEvents) Merge(other *AccessEvents) {
+	if other == nil {
+		return
+	}
 	for k := range other.branches {
 		ae.branches[k] |= other.branches[k]
 	}
