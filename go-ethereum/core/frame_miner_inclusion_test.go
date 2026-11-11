@@ -1,12 +1,11 @@
 // Copyright 2026 The go-ethereum Authors
 // Reproduction/regression test for the live chain-81411 observation that the
-// miner never includes the submitted Scenario A frame transaction
-// (0x53418c1d…514256a): the tx is executable in the pool (137 pending), yet
-// every assembled block comes back empty.
+// miner never includes the submitted Scenario A frame transaction: the tx is
+// executable in the pool, yet every assembled block comes back empty.
 //
-// This test replays the miner's exact application path for the REAL raw
-// transaction bytes (scenario-a2.raw, sha256 658a94a3…c138e) against a state
-// and chain config matching the disposable run2 network:
+// This test replays the miner's exact application path for the scenario-a2
+// fixture bytes (R1-P synthetic re-encode, see scenarioA2RawHex) against a
+// state and chain config matching the disposable run2 network:
 //
 //	signer := types.MakeSigner(config, number, time)      // as miner/worker.go commitTransaction
 //	msg, err := core.TransactionToMessage(tx, signer, baseFee)
@@ -36,12 +35,18 @@ import (
 	"github.com/holiman/uint256"
 )
 
-// scenarioA2RawHex is the exact content of
-// /tmp/eip8141-p2p-rehearsal/run2-20261030/user-transaction-tests/scenario-a2.raw
-// (349 bytes, sha256 658a94a37025babdeded7258122344b6f221df434b371cc0250fd346b48c138e,
-// hash 0x53418c1de28ce8dac2ebe54d9b8ede277ab2de46b08db3c261a754168514256a).
-// Self-verify-flags (0x3) frame + SENDER frame (target account-b, 0.001 XDC).
-const scenarioA2RawHex = "06f8ab83013e0380944be69a6c63ab9e5d909bcacc24375a51625b0d40f7cc010380c68261a88261a88080e9028094c67c1da5fd98d573182ca4b0da2686ba7cc1f0ccc8830186a0830493e087038d7ea4c6800080f848f846018080b84100f8efd76b30f53ac46bdaa758281be64e7e6ade06712c5656cbb8f97d339c01ec7361916a44b6e436cd06d17c01f8c788db5b1f00295c4af58b25ba05c179a142cd850165a0bc008504a817c80080c0"
+// scenarioA2RawHex is the R1-P repair fixture (approved 2026-11-11): a
+// synthetic re-encode of the scenario-a2 frame transaction, byte-identical
+// in structure to the original live-captured tx (self-verify-flags (0x3)
+// frame + SENDER frame targeting account-b with 0.001 XDC, MaxGas 472,790,
+// chainId 81411, GasTipCap 6 Gwei) but with the EIP-8141 AGGREGATE fee
+// budget GasFeeCap = 8,746,615,000,000,000 wei (MaxGas×(baseFee+tip) at
+// 12.5 Gwei) and signed by the harness key — the original signing key is
+// unrecoverable (rehearsal materials deleted 2026-11-07) and the frame
+// sighash covers the fee fields.
+// (176 bytes, sha256 14119ae3810c11e4349fbc68657c9d339300788f034118c5b031665c4392b007,
+// hash 0xaec7dd16d48e21750918e686b4c56c8608bac36ff49dc110e384194b9ebd6ea5).
+const scenarioA2RawHex = "06f8ad83013e03809471562b71999873db5b286df957af199ec94617f7f7cc010380c68261a88261a88080e9028094c67c1da5fd98d573182ca4b0da2686ba7cc1f0ccc8830186a0830493e087038d7ea4c6800080f848f846018080b8410013c296671e2cb76d0d153d88cfd3098bd422e03eac7bad710d7d7e1a0272b70943784b2800d8102b541e26431a71daef19b3a13bfd2bfc8c27f6b0bc11b16002cf850165a0bc00871f1300000fe60080c0"
 
 // run2ChainConfigJSON mirrors the config block of the run2-20261030 genesis
 // (chainId 81411, all forks at genesis except cancun at 3150, frameTxTime 0,
@@ -166,11 +171,12 @@ func TestScenarioA2MinerApplyPath(t *testing.T) {
 }
 
 // TestFrameFeeCapBelowBaseFeeRejected pins the fee-unit semantics of
-// FrameFees: GasFeeCap/GasTipCap are per-gas values (EIP-1559). A frame tx
-// whose per-gas fee cap is below the block base fee can never execute and
-// must be rejected VISIBLY at pool-simulation time (not admitted and then
-// silently skipped by the miner, which is what produced the empty-block
-// incident on chain 81411).
+// FrameFees: GasFeeCap is the AGGREGATE EIP-8141 max-fee budget (wei for the
+// whole transaction, compared against MaxGas×baseFee), while GasTipCap is
+// per-gas. A frame tx whose aggregate fee budget cannot cover MaxGas×baseFee
+// can never execute and must be rejected VISIBLY at pool-simulation time (not
+// admitted and then silently skipped by the miner, which is what produced
+// the empty-block incident on chain 81411).
 func TestFrameFeeCapBelowBaseFeeRejected(t *testing.T) {
 	sdb := mkState(types.GenesisAlloc{senderAddr: {Balance: big.NewInt(5_000_000_000_000_000_000)}})
 	target := senderAddr
@@ -178,7 +184,8 @@ func TestFrameFeeCapBelowBaseFeeRejected(t *testing.T) {
 		{Mode: types.FrameModeVerify, Flags: 0x3, Limits: mkFrameLimits(25_000, 25_000)},
 		{Mode: types.FrameModeSender, Target: &target, Limits: mkFrameLimits(100_000, 100_000)},
 	}, nil)
-	// Per-gas fee cap of 5 Gwei < 12.5 Gwei block base fee.
+	// Aggregate fee budget of 5 Gwei wei for the whole tx — far below the
+	// required MaxGas×12.5 Gwei block base fee.
 	ftx.Fees.GasFeeCap = uint256.NewInt(5_000_000_000)
 	ftx.Fees.GasTipCap = uint256.NewInt(1_000_000_000)
 	// Attach the signature ENTRY before signing so SigHash covers it

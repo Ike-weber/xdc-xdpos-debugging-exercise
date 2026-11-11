@@ -109,10 +109,13 @@ type FrameSignature struct {
 	Signature []byte // scheme-dependent raw signature bytes
 }
 
-// FrameFees holds the EIP-1559 / EIP-4844 fee parameters of a frame transaction.
+// FrameFees holds the EIP-8141 fee parameters of a frame transaction.
+// GasFeeCap is the aggregate maximum wei budget for the whole transaction
+// (EIP-8141 "max_fee", compared against MaxGas×baseFee + blob terms), NOT a
+// per-gas max_fee_per_gas. GasTipCap and BlobFeeCap are per-gas.
 type FrameFees struct {
-	GasTipCap  *uint256.Int // a.k.a. max_priority_fee_per_gas
-	GasFeeCap  *uint256.Int // a.k.a. max_fee_per_gas
+	GasTipCap  *uint256.Int // per-gas priority fee, a.k.a. max_priority_fee_per_gas
+	GasFeeCap  *uint256.Int // aggregate wei budget for the whole tx (EIP-8141 "max_fee")
 	BlobFeeCap *uint256.Int // a.k.a. max_fee_per_blob_gas
 }
 
