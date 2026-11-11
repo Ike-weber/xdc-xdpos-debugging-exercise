@@ -83,7 +83,9 @@ func IntrinsicGas(data []byte, accessList types.AccessList, authList []types.Set
 
 	// Set the starting gas for the raw transaction
 	var gas uint64
-	if rules.IsAmsterdam {
+	if rules.IsAmsterdam || rules.IsBogota {
+		// EIP-2780 bases the base intrinsic gas on the recipient access cost
+		// instead of the fixed 21000 (A1: Bogotá includes EIP-2780).
 		gas = intrinsicBaseGasEIP2780(from, to, value)
 	} else if isContractCreation && rules.IsHomestead {
 		gas = params.TxGasContractCreation
@@ -247,11 +249,14 @@ func FloorDataGas(rules params.Rules, from common.Address, to *common.Address, v
 		} else {
 			content += blobs * 32
 		}
+		// A1: Bogotá includes EIP-2780 — the content floor is anchored to
+		// the 2780 intrinsic base (15,000 / 18,000 / 21,000) instead of TxGas.
+		base := intrinsicBaseGasEIP2780(from, to, value)
 		// floor = TX_BASE + 64 * content
-		if content > (math.MaxUint64-params.TxGas)/64 {
+		if content > (math.MaxUint64-base)/64 {
 			return 0, ErrGasUintOverflow
 		}
-		return params.TxGas + content*64, nil
+		return base + content*64, nil
 	}
 
 	var (
@@ -994,7 +999,7 @@ func (st *stateTransition) executeCall(rules params.Rules, value *uint256.Int) (
 			st.traceHaltedTopFrame(vm.CALL, st.to(), msg.Data, entryGas, st.gasRemaining, value)
 			return nil, vm.ErrOutOfGas
 		}
-		if !st.chargeCallRecipientEIP2780(value) {
+		if !st.chargeCallRecipientEIP2780(value, true) {
 			st.state.RevertToSnapshot(snapshot)
 			st.gasRemaining = st.gasRemaining.ExitHalt()
 			st.traceHaltedTopFrame(vm.CALL, st.to(), msg.Data, entryGas, st.gasRemaining, value)
@@ -1003,6 +1008,23 @@ func (st *stateTransition) executeCall(rules params.Rules, value *uint256.Int) (
 	} else {
 		// Apply EIP-7702 authorizations.
 		st.applyAuthorizations(rules, msg.SetCodeAuthorizations)
+
+		// A1: Bogotá includes the EIP-2780 delegation-target runtime
+		// access charge exactly as under Amsterdam (with the same
+		// revert-on-OOG semantics), matching Nethermind's top-level
+		// delegation-target access charge. The account-creation state
+		// gas is Amsterdam-only: the approved A1 scope is the floor
+		// re-anchor, and no NM evidence covers it under Bogotá.
+		if rules.IsBogota {
+			snapshot := st.state.Snapshot()
+			entryGas := st.gasRemaining
+			if !st.chargeCallRecipientEIP2780(value, false) {
+				st.state.RevertToSnapshot(snapshot)
+				st.gasRemaining = st.gasRemaining.ExitHalt()
+				st.traceHaltedTopFrame(vm.CALL, st.to(), msg.Data, entryGas, st.gasRemaining, value)
+				return nil, vm.ErrOutOfGas
+			}
+		}
 
 		// Perform convenience warming of sender's delegation target. Although the
 		// sender is already warmed in Prepare(..), it's possible a delegation to
@@ -1069,23 +1091,26 @@ func (st *stateTransition) chargeRuntimeGas(cost vm.GasCosts) bool {
 // top-level recipient of a message-call transaction, before the first frame is
 // entered:
 //
-//   - if the recipient is EIP-161 empty and the transaction carries value,
-//     the durable state growth of the new account;
+//   - if chargeAccountCreation is set (Amsterdam), and the recipient is
+//     EIP-161 empty and the transaction carries value, the durable state
+//     growth of the new account;
 //
 //   - if the recipient is an EIP-7702 delegated account, resolving the
 //     delegation loads the target's code: a cold account access, or a warm
-//     access if the target is already warm.
+//     access if the target is already warm. This charge applies under both
+//     Amsterdam and Bogotá (A1), matching Nethermind's top-level
+//     delegation-target access charge.
 //
 // Each charge is deducted before the state access it prices is performed:
 // under EIP-7928 every account load is recorded in the block access list, so
 // an access the budget cannot cover must not happen at all.
-func (st *stateTransition) chargeCallRecipientEIP2780(value *uint256.Int) bool {
+func (st *stateTransition) chargeCallRecipientEIP2780(value *uint256.Int, chargeAccountCreation bool) bool {
 	to := *st.msg.To
 
 	// This runs in the topmost frame before any bytecode executes, non-existence
 	// is equivalent with EIP-161-empty, as no preceding operation can leave a
 	// transient EIP-161-empty account (such as zero-value transfer).
-	if !value.IsZero() && st.state.Empty(to) {
+	if chargeAccountCreation && !value.IsZero() && st.state.Empty(to) {
 		if !st.chargeRuntimeGas(vm.GasCosts{StateGas: params.AccountCreationSize * st.evm.Context.CostPerStateByte}) {
 			return false
 		}

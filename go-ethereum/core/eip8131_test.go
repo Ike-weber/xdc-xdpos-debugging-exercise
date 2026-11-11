@@ -59,9 +59,11 @@ import (
 	"github.com/holiman/uint256"
 )
 
-// Approved formula constants (spec §Constants).
+// Approved formula constants (spec §Constants, as amended by decision A1:
+// Bogotá includes EIP-2780 — the floor anchor is the EIP-2780 intrinsic base,
+// not the legacy 21,000 TX_BASE).
 const (
-	eip8131Base      = uint64(21_000) // TX_BASE
+	eip8131Base      = uint64(15_000) // TX_BASE under A1 = 2780 base (12,000 + 3,000 cold recipient)
 	eip8131PerByte   = uint64(64)     // FLOOR_GAS_PER_BYTE
 	eip8131AuthBytes = uint64(108)    // AUTH_TUPLE_BYTES
 	eip8131BlobBytes = uint64(32)     // per blob versioned hash
@@ -78,6 +80,9 @@ func eip8131U64(v uint64) *uint64 { return &v }
 //
 //	floor = TX_BASE + 64 * (len(data) + 20*alAddrs + 32*alKeys
 //	                        + 108*auths + 32*blobs)
+//
+// A1: TX_BASE is the EIP-2780 intrinsic base (15,000 for the to≠from,
+// value-free messages built by eip8131Message), not the legacy 21,000.
 func eip8131Floor(dataLen, alAddrs, alKeys, auths, blobs uint64) uint64 {
 	return eip8131Base + eip8131PerByte*(dataLen+20*alAddrs+32*alKeys+eip8131AuthBytes*auths+eip8131BlobBytes*blobs)
 }
@@ -180,13 +185,15 @@ func eip8131Apply(cfg *params.ChainConfig, number, time uint64, msg *Message) (u
 }
 
 // TestEIP8131P1SetCodeAuthFloor: SetCode tx, 1 authorization, 1,000 nonzero
-// calldata bytes under Prague+Bogotá. Spec floor =
-// 21,000 + 64×(1000 + 108) = 91,912 and the floor binds because execution
-// (intrinsic 21,000+16,000+25,000 = 62,000) stays below it. RED today: the
-// authorization term is unpriced, the Prague floor still prices data at the
-// 7623 rate (40 gas/byte ⇒ 61,000, below the intrinsic), and gasUsed settles
-// at 62,000 — a 29,912 gap that decomposes into 6,912 (auth term) + 24,000
-// (40→64 rate upgrade mandated by the 8131 formula).
+// calldata bytes under Prague+Bogotá. Combined EIP-8131 + EIP-8279
+// expectation (Day 3 fixture alignment): floor = 21,000 + 64×(1000 + 108)
+// + 51×64 = 91,912 + 3,264 = 95,176; the floor binds because execution
+// (intrinsic 21,000+16,000+25,000 = 62,000) stays below it. (Pre-8279
+// baseline 91,912 preserved in /tmp/eip8131_test.go.day3-orig.) RED today:
+// the authorization term is unpriced, the Prague floor still prices data at
+// the 7623 rate (40 gas/byte ⇒ 61,000, below the intrinsic), and gasUsed
+// settles at 62,000 — a 29,912 gap that decomposes into 6,912 (auth term) +
+// 24,000 (40→64 rate upgrade mandated by the 8131 formula).
 func TestEIP8131P1SetCodeAuthFloor(t *testing.T) {
 	cfg := eip8131Config(true, true, false, 0)
 	msg := eip8131Message(1000, 1, 0, nil, eip8131Floor(1000, 0, 0, 1, 0)+100_000)
@@ -194,8 +201,12 @@ func TestEIP8131P1SetCodeAuthFloor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply failed: %v", err)
 	}
-	if want := eip8131Floor(1000, 0, 0, 1, 0); used != want {
-		t.Fatalf("gasUsed = %d, want spec floor %d (missing 108-byte authorization term: %d gas)", used, want, want-used)
+	// EIP-8279 adds a static 51 BAL bytes per authorization to the seed:
+	// floor = tx_floor + 64×(51×auths + runtime); this fixture carries no
+	// runtime metering (plain transfer), so settle gains exactly 51×64.
+	if want := eip8131Floor(1000, 0, 0, 1, 0) + 51*64; used != want {
+		t.Fatalf("gasUsed = %d, want combined 8131+8279 floor %d (8131 floor %d + 51 B/auth seed %d)",
+			used, want, eip8131Floor(1000, 0, 0, 1, 0), want-eip8131Floor(1000, 0, 0, 1, 0))
 	}
 }
 
@@ -217,6 +228,9 @@ func TestEIP8131P2BlobHashFloor(t *testing.T) {
 
 // TestEIP8131P3MixedFloor: calldata 10,000 B + access list (1 address, 1
 // storage key) + 2 authorizations + 6 blob hashes under Prague+Bogotá.
+// Combined EIP-8131 + EIP-8279 expectation (Day 3 fixture alignment): floor
+// = eip8131Floor + 51×2×64 (EIP-8279 static seed), i.e. 690,440 + 6,528 =
+// 696,968. (Pre-8279 baseline preserved in /tmp/eip8131_test.go.day3-orig.)
 // Spec floor = 21,000 + 64×(10,000+20+32+216+192) = 690,440. RED today: the
 // Prague-formula floor prices calldata only at the 7623 rate (40 gas/byte ⇒
 // 421,000) with access-list, authorization, and blob terms unpriced — a
@@ -230,14 +244,16 @@ func TestEIP8131P3MixedFloor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply failed: %v", err)
 	}
-	if want := eip8131Floor(10_000, 1, 1, 2, 6); used != want {
-		t.Fatalf("gasUsed = %d, want spec floor %d (missing AL/auth/blob terms: %d gas)", used, want, want-used)
+	if want := eip8131Floor(10_000, 1, 1, 2, 6) + 2*51*64; used != want {
+		t.Fatalf("gasUsed = %d, want combined 8131+8279 floor %d (8131 floor %d + 51 B/auth seed %d)",
+			used, want, eip8131Floor(10_000, 1, 1, 2, 6), want-eip8131Floor(10_000, 1, 1, 2, 6))
 	}
 }
 
 // TestEIP8131P4BareTransferBase21000: control. A content-free transfer has
-// floor = TX_BASE = 21,000 and settles at exactly 21,000, byte-identical
-// before and after 8131.
+// floor = TX_BASE and settles at exactly TX_BASE. A1: TX_BASE is the EIP-2780
+// intrinsic base (15,000), so the settlement is 15,000. The test name is
+// retained for report traceability.
 func TestEIP8131P4BareTransferBase21000(t *testing.T) {
 	cfg := eip8131Config(true, true, false, 0)
 	msg := eip8131Message(0, 0, 0, nil, 50_000)
@@ -354,9 +370,12 @@ func TestEIP8131N3AmsterdamAuthBlobUnpriced(t *testing.T) {
 }
 
 // TestEIP8131B1AuthCountFloorDeltas: boundary — each additional authorization
-// must add exactly 64×108 = 6,912 gas to the settled floor (1 and 2 auths,
-// 1,000 data bytes, Prague+Bogotá). RED today: both settle at the data-only
-// floor.
+// must add exactly 64×108 + 51×64 = 10,176 gas to the settled floor under
+// the combined EIP-8131 + EIP-8279 semantics (108 B 8131 content term plus
+// the 51 BAL bytes/auth EIP-8279 seed; 1 and 2 auths, 1,000 data bytes,
+// Prague+Bogotá, no runtime metering). Pre-8279 baseline delta was 64×108 =
+// 6,912 (preserved in /tmp/eip8131_test.go.day3-orig). RED today: both settle
+// at the data-only floor.
 func TestEIP8131B1AuthCountFloorDeltas(t *testing.T) {
 	cfg := eip8131Config(true, true, false, 0)
 	for _, auths := range []uint64{1, 2} {
@@ -365,8 +384,9 @@ func TestEIP8131B1AuthCountFloorDeltas(t *testing.T) {
 		if err != nil {
 			t.Fatalf("auths=%d: apply failed: %v", auths, err)
 		}
-		if want := eip8131Floor(1000, 0, 0, auths, 0); used != want {
-			t.Fatalf("auths=%d: gasUsed = %d, want %d (delta %d missing)", auths, used, want, want-used)
+		if want := eip8131Floor(1000, 0, 0, auths, 0) + auths*51*64; used != want {
+			t.Fatalf("auths=%d: gasUsed = %d, want %d (8131 floor %d + 51 B/auth seed %d; delta from auths-1 case %d)",
+				auths, used, want, eip8131Floor(1000, 0, 0, auths, 0), auths*51*64, 108*64+51*64)
 		}
 	}
 }
@@ -492,7 +512,7 @@ func TestEIP8131B4EmptyAuthListRejected(t *testing.T) {
 // Bogotá gate). A 1,000-byte transfer executed one second before BogotaTime
 // must charge plain execution (21,000+16×1,000 = 37,000 — control arm); the
 // same transaction one second after must charge the spec floor
-// (21,000+64×1,000 = 85,000 — RED today: no floor exists on a
+// (15,000+64×1,000 = 79,000 under A1 — RED today: no floor exists on a
 // Bogotá-without-Prague schedule).
 func TestEIP8131F1GateBoundaryBothSides(t *testing.T) {
 	cfg := eip8131Config(false, true, false, 100)
@@ -517,7 +537,7 @@ func TestEIP8131F1GateBoundaryBothSides(t *testing.T) {
 
 // TestEIP8131F2ActivationBlockChargesFloor: the activation block itself
 // (block time == BogotaTime) must apply the new rules and remain error-free.
-// RED today: executes fine but charges 37,000 instead of 85,000.
+// RED today: executes fine but charges 37,000 instead of 79,000 (A1).
 func TestEIP8131F2ActivationBlockChargesFloor(t *testing.T) {
 	cfg := eip8131Config(false, true, false, 100)
 	msg := eip8131Message(1000, 0, 0, nil, 200_000)

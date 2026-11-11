@@ -111,7 +111,8 @@ func TestEIP8131R3EstimateGasCoversFloor(t *testing.T) {
 		BlobGasUsed:   new(uint64),
 	}
 	// RED: the estimate carries no floor logic — the binary search converges
-	// on the execution requirement (~37,000), below the spec floor of 85,000.
+	// on the execution requirement (~37,000), below the spec floor of 79,000
+	// (A1: 15,000 anchor).
 	est, _, err := Estimate(context.Background(), call, &Options{
 		Config:     &cfg,
 		Chain:      &eip8131ChainContext{cfg: &cfg},
@@ -122,7 +123,7 @@ func TestEIP8131R3EstimateGasCoversFloor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Estimate failed: %v", err)
 	}
-	const floor = uint64(21_000) + 64*1000
+	const floor = uint64(15_000) + 64*1000
 	if est < floor {
 		t.Fatalf("estimate = %d, want >= spec floor %d (estimator ignores the EIP-8131 floor)", est, floor)
 	}
