@@ -1,0 +1,44 @@
+Phase A Diagnostic Report - $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+1. Running processes (Xone, oldxdc, geth, erigon, besu, nethermind, reth):
+   None found.
+
+2. Listeners on relevant ports:
+   ss -ltnp shows no listeners on 8545-8549, 10245, 30303-30307, 32013, 11245.
+
+3. Xone latest log (xone-test.log) summary:
+   - Started with default bootnodes from network.env (public devnet bootnodes).
+   - Datadir: nodes/xone-sync
+   - Chain ID 20118, syncmode full.
+   - WARNING: "Head block is not reachable".
+   - Genesis block hash loaded: e17733..9ee2d0 (block 0).
+   - Repeated "Looking for peers peercount=0" and syncer heartbeats with peers=0.
+   - Process received SIGTERM and shut down cleanly.
+
+4. PID file (xone-test.pid) contains 363465 but process not alive.
+
+5. Stale LOCK file present at nodes/xone-sync/xone/chaindata/LOCK (0 bytes).
+
+6. Genesis file used: genesis/genesis-20118.json (chainId 20118). Matches log chain ID.
+
+7. join.sh launch parameters for xone (lines 1204-1240):
+   -override.genesis "$GENESIS" -networkid "$NETWORKID" -syncmode "$SYNCMODE"
+   -datadir "$DATADIR" -port "$PORT" -discovery.port "$PORT" -nat "extip:${IP}"
+   -bootnodes "$BOOTNODES" -maxpeers "$MAXPEERS" -miner.gaslimit "$GAS_LIMIT"
+   -http -http.addr 0.0.0.0 -http.port "$RPCPORT" -http.vhosts "*"
+   -http.api eth,net,web3,admin,debug,txpool,XDPoS
+   -authrpc.port "$AUTHRPC_PORT"
+   (XONE_ES for ethstats if $full set)
+
+8. peers.list contains four local sealer enodes on 172.25.222.172 ports 30303-30306.
+
+9. Healthy network (ItWorksinMyLocal) currently has no running nodes; its RPC/P2P ports not listening.
+
+10. Genesis hash comparison:
+    - Xone log shows block 0 hash e17733..9ee2d0.
+    - Need to compute genesis hash from genesis-20118.json to confirm match (not done here).
+
+11. Xone validator identity:
+    - Log shows node identity enode://65ea189...@172.25.222.172:32013.
+    - No miner key provided; Xone started in sync-only mode (no -miner.key). Therefore not configured as validator.
+

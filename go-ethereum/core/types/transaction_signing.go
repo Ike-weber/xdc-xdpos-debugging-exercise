@@ -41,6 +41,8 @@ type sigCache struct {
 func MakeSigner(config *params.ChainConfig, blockNumber *big.Int, blockTime uint64) Signer {
 	var signer Signer
 	switch {
+	case config.IsFrameTx(blockNumber, blockTime):
+		signer = NewFrameTxSigner(config.ChainID)
 	case config.IsPrague(blockNumber, blockTime):
 		signer = NewPragueSigner(config.ChainID)
 	case config.IsCancun(blockNumber, blockTime):
@@ -70,6 +72,8 @@ func LatestSigner(config *params.ChainConfig) Signer {
 	var signer Signer
 	if config.ChainID != nil {
 		switch {
+		case config.FrameTxTime != nil:
+			signer = NewFrameTxSigner(config.ChainID)
 		case config.PragueTime != nil:
 			signer = NewPragueSigner(config.ChainID)
 		case config.CancunTime != nil:
@@ -231,6 +235,9 @@ func newModernSigner(chainID *big.Int, fork forks.Fork) Signer {
 	if fork >= forks.Prague {
 		s.txtypes.set(SetCodeTxType)
 	}
+	if fork >= forks.FrameTx {
+		s.txtypes.set(FrameTxType)
+	}
 	return s
 }
 
@@ -261,6 +268,12 @@ func (s *modernSigner) Sender(tx *Transaction) (common.Address, error) {
 	}
 	if tx.ChainId().Cmp(s.chainID) != 0 {
 		return common.Address{}, fmt.Errorf("%w: have %d want %d", ErrInvalidChainId, tx.ChainId(), s.chainID)
+	}
+	if tt == FrameTxType {
+		// EIP-8141: the sender is a declared payload field, not a
+		// recovered signature address. The chain-id check above still
+		// applies.
+		return tx.inner.(*FrameTx).Sender, nil
 	}
 	// 'modern' txs are defined to use 0 and 1 as their recovery
 	// id, add 27 to become equivalent to unprotected Homestead signatures.
@@ -299,6 +312,18 @@ func (s *modernSigner) SignatureValues(tx *Transaction, sig []byte) (R, S, V *bi
 // - legacy Homestead transactions.
 func NewPragueSigner(chainId *big.Int) Signer {
 	return newModernSigner(chainId, forks.Prague)
+}
+
+// NewFrameTxSigner returns a signer that accepts
+// - EIP-8141 frame transactions,
+// - EIP-7702 set code transactions,
+// - EIP-4844 blob transactions,
+// - EIP-1559 dynamic fee transactions,
+// - EIP-2930 access list transactions,
+// - EIP-155 replay protected transactions, and
+// - legacy Homestead transactions.
+func NewFrameTxSigner(chainId *big.Int) Signer {
+	return newModernSigner(chainId, forks.FrameTx)
 }
 
 // NewCancunSigner returns a signer that accepts

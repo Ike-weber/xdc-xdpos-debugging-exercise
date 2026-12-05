@@ -324,7 +324,7 @@ client_version_commit() {
   local bin="${1:-$CLIENT_BIN}" out ver="" commit="" tok
   case "$CLIENT" in
     oldxdc|geth|geth4)
-      out=$(_vquery "$bin" version 2>/dev/null)
+      out=$("$bin" version 2>/dev/null)
       ver=$(printf '%s\n' "$out" | awk '/^Version:/{print $2; exit}')
       commit=$(printf '%s\n' "$out" | awk '/^Git Commit:/{print substr($3,1,8); exit}')
       ;;

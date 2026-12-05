@@ -1,0 +1,32 @@
+(topology: ./nodes/.topology)
+Reporting: BASE_RPC_PORT=8544 ALL_RPC_BASE=8744 ALL_PORT_STRIDE=10 NUM_NODES=4 machine=Victus chainId=20118
+
+=== Local Network Nodes (run.sh / setup.sh) ===
+NAME                 PORT      BLOCK  PEERS SYNCING    CHAINID      STATUS    
+local-oldxdc-1       8545      22803      5 false      20118        RUNNING   
+local-oldxdc-2       8546      22803      5 false      20118        RUNNING   
+local-oldxdc-3       8547      22803      5 false      20118        RUNNING   
+local-oldxdc-4       8548      22803      5 false      20118        RUNNING   
+local-node-5         9549      22803      5 false      20118        RUNNING   
+
+=== Join Clients (join.sh) ===
+NAME                 PORT      BLOCK  PEERS SYNCING    CHAINID      STATUS    
+join-oldxdc          9645      22803      5 false      20118        RUNNING   
+join-geth            9745          0      ? ?          ?            DOWN      
+join-erigon          9845          0      ? ?          ?            DOWN      
+join-besu            9945          0      ? ?          ?            DOWN      
+join-nethermind     10045          0      ? ?          ?            DOWN      
+join-reth           10145          0      ? ?          ?            DOWN      
+join-xone           10245          0      ? ?          ?            DOWN      
+join-geth4          10345          0      ? ?          ?            DOWN      
+
+=== Summary ===
+  Local chainId:    20118
+  Network tip:      22803
+
+Legend:
+  RUNNING   = At/near tip, not actively syncing
+  SYNCING   = Catching up to network tip
+  STUCK     = RPC up but block 0 or no peers
+  DOWN      = RPC not responding
+  WRONG_NET = Connected to wrong chainId

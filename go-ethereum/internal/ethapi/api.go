@@ -1640,7 +1640,16 @@ func (api *TransactionAPI) sign(addr common.Address, tx *types.Transaction) (*ty
 func SubmitTransaction(ctx context.Context, b Backend, tx *types.Transaction) (common.Hash, error) {
 	// If the transaction fee cap is already specified, ensure the
 	// fee of the given transaction is _reasonable_.
-	if err := checkTxFee(tx.GasPrice(), tx.Gas(), b.RPCTxFeeCap()); err != nil {
+	if tx.Type() == types.FrameTxType {
+		// EIP-8141 "Fee budget": GasFeeCap is the single aggregate max_fee
+		// budget (max_gas * max_fee_per_gas style), NOT a per-gas price, so
+		// multiplying it by the gas count would inflate the worst-case fee
+		// by a factor of max_gas. The payer's maximum fee exposure is the
+		// budget itself (blob fees are zero on chains without 4844).
+		if err := checkTxFee(tx.GasFeeCap(), 1, b.RPCTxFeeCap()); err != nil {
+			return common.Hash{}, err
+		}
+	} else if err := checkTxFee(tx.GasPrice(), tx.Gas(), b.RPCTxFeeCap()); err != nil {
 		return common.Hash{}, err
 	}
 	if !b.UnprotectedAllowed() && !tx.Protected() {

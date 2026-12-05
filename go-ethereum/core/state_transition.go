@@ -39,6 +39,15 @@ type ExecutionResult struct {
 	MaxUsedGas uint64 // Maximum gas consumed during execution, excluding gas refunds.
 	Err        error  // Any error encountered during the execution(listed in core/vm/errors.go)
 	ReturnData []byte // Returned data from evm(function result or data supplied with revert opcode)
+
+	// FrameReceipts holds the per-frame execution results of an EIP-8141
+	// frame transaction ([status, gas_used{execution,state}, logs]); nil for
+	// all other transaction types.
+	FrameReceipts []vm.FrameReceipt
+
+	// Payer is the account that paid the transaction's fees for an EIP-8141
+	// frame transaction; nil for all other transaction types.
+	Payer *common.Address
 }
 
 // Unwrap returns the internal evm error which allows us for further
@@ -74,7 +83,9 @@ func IntrinsicGas(data []byte, accessList types.AccessList, authList []types.Set
 
 	// Set the starting gas for the raw transaction
 	var gas uint64
-	if rules.IsAmsterdam {
+	if rules.IsAmsterdam || rules.IsBogota {
+		// EIP-2780 bases the base intrinsic gas on the recipient access cost
+		// instead of the fixed 21000 (A1: Bogotá includes EIP-2780).
 		gas = intrinsicBaseGasEIP2780(from, to, value)
 	} else if isContractCreation && rules.IsHomestead {
 		gas = params.TxGasContractCreation
@@ -195,8 +206,59 @@ func intrinsicBaseGasEIP2780(from common.Address, to *common.Address, value *uin
 	return gas
 }
 
-// FloorDataGas computes the minimum gas required for a transaction based on its data tokens (EIP-7623).
-func FloorDataGas(rules params.Rules, from common.Address, to *common.Address, value *uint256.Int, data []byte, accessList types.AccessList) (uint64, error) {
+// FloorDataGas computes the minimum gas required for a transaction based on
+// its user-controlled content. Three eras:
+//
+//   - Bogotá (EIP-8131): unified content floor — TX_BASE plus a flat
+//     FLOOR_GAS_PER_BYTE over calldata, access-list addresses (20 B),
+//     access-list storage keys (32 B), EIP-7702 authorizations (108 B each),
+//     and blob versioned hashes (32 B each). Absent fields contribute zero.
+//   - Amsterdam (no Bogotá): EIP-7976/7981 token machinery anchored to the
+//     EIP-2780 base decomposition — byte-for-byte preserved.
+//   - otherwise: the EIP-7623 data-token floor (EIP-2028-era rates).
+func FloorDataGas(rules params.Rules, from common.Address, to *common.Address, value *uint256.Int, data []byte, accessList types.AccessList, authorizations, blobHashes int) (uint64, error) {
+	// EIP-8131 unified transaction content floor (Bogotá gate).
+	if rules.IsBogota {
+		// content = len(data) + 20*addrs + 32*keys + 108*auths + 32*blobs,
+		// each addition guarded against uint64 overflow.
+		content := uint64(len(data))
+		if addrs := uint64(len(accessList)); addrs > (math.MaxUint64-content)/20 {
+			return 0, ErrGasUintOverflow
+		} else {
+			content += addrs * 20
+		}
+		if keys := uint64(accessList.StorageKeys()); keys > (math.MaxUint64-content)/32 {
+			return 0, ErrGasUintOverflow
+		} else {
+			content += keys * 32
+		}
+		if auths := uint64(authorizations); auths > (math.MaxUint64-content)/108 {
+			return 0, ErrGasUintOverflow
+		} else {
+			content += auths * 108
+		}
+		// EIP-8279: each EIP-7702 authorization contributes a static 51 B
+		// seed term: floor = tx_floor + 64×(51×auths + runtime bytes).
+		if auths := uint64(authorizations); auths > (math.MaxUint64-content)/51 {
+			return 0, ErrGasUintOverflow
+		} else {
+			content += auths * 51
+		}
+		if blobs := uint64(blobHashes); blobs > (math.MaxUint64-content)/32 {
+			return 0, ErrGasUintOverflow
+		} else {
+			content += blobs * 32
+		}
+		// A1: Bogotá includes EIP-2780 — the content floor is anchored to
+		// the 2780 intrinsic base (15,000 / 18,000 / 21,000) instead of TxGas.
+		base := intrinsicBaseGasEIP2780(from, to, value)
+		// floor = TX_BASE + 64 * content
+		if content > (math.MaxUint64-base)/64 {
+			return 0, ErrGasUintOverflow
+		}
+		return base + content*64, nil
+	}
+
 	var (
 		tokens    uint64
 		tokenCost uint64
@@ -282,6 +344,11 @@ type Message struct {
 	BlobHashes            []common.Hash
 	SetCodeAuthorizations []types.SetCodeAuthorization
 
+	// FrameTx is the EIP-8141 frame payload for frame transactions, nil for
+	// all other transaction types. When set, the state transition executes
+	// the frame loop instead of an ordinary top-level call.
+	FrameTx *types.FrameTx
+
 	// When SkipNonceChecks is true, the message nonce is not checked against the
 	// account nonce in state.
 	//
@@ -341,6 +408,7 @@ func TransactionToMessage(tx *types.Transaction, s types.Signer, baseFee *big.In
 		Data:                  tx.Data(),
 		AccessList:            tx.AccessList(),
 		SetCodeAuthorizations: tx.SetCodeAuthorizations(),
+		FrameTx:               tx.FramePayload(),
 		SkipNonceChecks:       false,
 		SkipTransactionChecks: false,
 		BlobHashes:            tx.BlobHashes(),
@@ -348,6 +416,14 @@ func TransactionToMessage(tx *types.Transaction, s types.Signer, baseFee *big.In
 	}
 	// If baseFee provided, set gasPrice to effectiveGasPrice.
 	if baseFee != nil {
+		if ftx := tx.FramePayload(); ftx != nil {
+			// EIP-8141 "Fee budget": frame transactions use the aggregate
+			// max_fee budget; the per-gas price is base_fee +
+			// max_priority_fee // max_gas (see FrameTx.EffectiveGasPrice),
+			// not the EIP-1559 min(feeCap, baseFee+tipCap) formula.
+			msg.GasPrice = uint256.MustFromBig(ftx.EffectiveGasPrice(baseFee))
+			return msg, nil
+		}
 		effectiveGasPrice := new(big.Int).Add(baseFee, txGasTipCap)
 		if effectiveGasPrice.Cmp(txGasFeeCap) > 0 {
 			effectiveGasPrice = txGasFeeCap
@@ -708,6 +784,14 @@ func (st *stateTransition) execute() (*ExecutionResult, error) {
 		contractCreation = msg.To == nil
 		floorDataGas     uint64
 	)
+
+	// EIP-8141 frame transactions execute the frame loop instead of the
+	// ordinary top-level call: the sender's nonce is not incremented here
+	// (only APPRVE increments it) and no upfront buy-gas happens (the
+	// payer, once set by APPRVE, covers the maximum fee).
+	if msg.FrameTx != nil {
+		return st.executeFrameTx(rules)
+	}
 	// Validate the message and pre-pay gas.
 	if err := st.preCheck(rules); err != nil {
 		return nil, err
@@ -731,10 +815,12 @@ func (st *stateTransition) execute() (*ExecutionResult, error) {
 	if msg.GasLimit < intrinsicGas {
 		return nil, fmt.Errorf("%w: have %d, want %d", ErrIntrinsicGas, msg.GasLimit, intrinsicGas)
 	}
-	// Validate the EIP-7623 calldata floor against the gas limit. The floor inflates
-	// the total gas usage at tx end, so the gas limit must be sufficient to cover that.
-	if rules.IsPrague {
-		floorDataGas, err = FloorDataGas(rules, msg.From, msg.To, msg.Value, msg.Data, msg.AccessList)
+	// Validate the content floor against the gas limit. Under Prague this is
+	// the EIP-7623 data floor; under Bogotá (with or without Prague) it is the
+	// EIP-8131 unified content floor. The floor inflates the total gas usage
+	// at tx end, so the gas limit must be sufficient to cover it.
+	if rules.IsPrague || rules.IsBogota {
+		floorDataGas, err = FloorDataGas(rules, msg.From, msg.To, msg.Value, msg.Data, msg.AccessList, len(msg.SetCodeAuthorizations), len(msg.BlobHashes))
 		if err != nil {
 			return nil, err
 		}
@@ -749,6 +835,13 @@ func (st *stateTransition) execute() (*ExecutionResult, error) {
 	// cost is still capped by it.
 	if rules.IsAmsterdam && max(intrinsicGas, floorDataGas) > params.MaxTxGas {
 		return nil, fmt.Errorf("%w: intrinsic cost %v, floor: %v", ErrFloorDataGas, intrinsicGas, floorDataGas)
+	}
+
+	// EIP-8279: install the runtime BAL meter for Bogotá user transactions.
+	// Frame transactions returned to the frame loop earlier, and system
+	// calls never reach execute(), so neither is ever metered.
+	if rules.IsBogota {
+		st.evm.SetBALMeter(vm.NewBALMeter(floorDataGas, msg.GasLimit))
 	}
 
 	// EIP-4762 setup
@@ -906,7 +999,7 @@ func (st *stateTransition) executeCall(rules params.Rules, value *uint256.Int) (
 			st.traceHaltedTopFrame(vm.CALL, st.to(), msg.Data, entryGas, st.gasRemaining, value)
 			return nil, vm.ErrOutOfGas
 		}
-		if !st.chargeCallRecipientEIP2780(value) {
+		if !st.chargeCallRecipientEIP2780(value, true) {
 			st.state.RevertToSnapshot(snapshot)
 			st.gasRemaining = st.gasRemaining.ExitHalt()
 			st.traceHaltedTopFrame(vm.CALL, st.to(), msg.Data, entryGas, st.gasRemaining, value)
@@ -915,6 +1008,23 @@ func (st *stateTransition) executeCall(rules params.Rules, value *uint256.Int) (
 	} else {
 		// Apply EIP-7702 authorizations.
 		st.applyAuthorizations(rules, msg.SetCodeAuthorizations)
+
+		// A1: Bogotá includes the EIP-2780 delegation-target runtime
+		// access charge exactly as under Amsterdam (with the same
+		// revert-on-OOG semantics), matching Nethermind's top-level
+		// delegation-target access charge. The account-creation state
+		// gas is Amsterdam-only: the approved A1 scope is the floor
+		// re-anchor, and no NM evidence covers it under Bogotá.
+		if rules.IsBogota {
+			snapshot := st.state.Snapshot()
+			entryGas := st.gasRemaining
+			if !st.chargeCallRecipientEIP2780(value, false) {
+				st.state.RevertToSnapshot(snapshot)
+				st.gasRemaining = st.gasRemaining.ExitHalt()
+				st.traceHaltedTopFrame(vm.CALL, st.to(), msg.Data, entryGas, st.gasRemaining, value)
+				return nil, vm.ErrOutOfGas
+			}
+		}
 
 		// Perform convenience warming of sender's delegation target. Although the
 		// sender is already warmed in Prepare(..), it's possible a delegation to
@@ -981,23 +1091,26 @@ func (st *stateTransition) chargeRuntimeGas(cost vm.GasCosts) bool {
 // top-level recipient of a message-call transaction, before the first frame is
 // entered:
 //
-//   - if the recipient is EIP-161 empty and the transaction carries value,
-//     the durable state growth of the new account;
+//   - if chargeAccountCreation is set (Amsterdam), and the recipient is
+//     EIP-161 empty and the transaction carries value, the durable state
+//     growth of the new account;
 //
 //   - if the recipient is an EIP-7702 delegated account, resolving the
 //     delegation loads the target's code: a cold account access, or a warm
-//     access if the target is already warm.
+//     access if the target is already warm. This charge applies under both
+//     Amsterdam and Bogotá (A1), matching Nethermind's top-level
+//     delegation-target access charge.
 //
 // Each charge is deducted before the state access it prices is performed:
 // under EIP-7928 every account load is recorded in the block access list, so
 // an access the budget cannot cover must not happen at all.
-func (st *stateTransition) chargeCallRecipientEIP2780(value *uint256.Int) bool {
+func (st *stateTransition) chargeCallRecipientEIP2780(value *uint256.Int, chargeAccountCreation bool) bool {
 	to := *st.msg.To
 
 	// This runs in the topmost frame before any bytecode executes, non-existence
 	// is equivalent with EIP-161-empty, as no preceding operation can leave a
 	// transient EIP-161-empty account (such as zero-value transfer).
-	if !value.IsZero() && st.state.Empty(to) {
+	if chargeAccountCreation && !value.IsZero() && st.state.Empty(to) {
 		if !st.chargeRuntimeGas(vm.GasCosts{StateGas: params.AccountCreationSize * st.evm.Context.CostPerStateByte}) {
 			return false
 		}
@@ -1034,6 +1147,18 @@ func (st *stateTransition) settleGas(rules params.Rules, floorDataGas uint64) (g
 	}
 	txStateGas := uint64(st.gasRemaining.UsedStateGas)
 
+	// EIP-8279: the runtime BAL meter contributes 64 gas per metered byte
+	// on top of the static EIP-8131 floor. The augmented floor binds after
+	// refund accounting, so an EIP-3298 uncapped refund cannot push the
+	// settled gas below it.
+	if rules.IsBogota {
+		if meter := st.evm.BALMeter(); meter != nil {
+			if runtime := meter.RuntimeFloor(); runtime > floorDataGas {
+				floorDataGas = runtime
+			}
+		}
+	}
+
 	// EIP-8037:
 	// tx_gas_used_before_refund = tx.gas - tx_output.gas_left - tx_output.state_gas_reservoir
 	// tx_state_gas = tx_output.execution_state_gas_used
@@ -1046,7 +1171,8 @@ func (st *stateTransition) settleGas(rules params.Rules, floorDataGas uint64) (g
 	}
 	txRegularGas := max(gasUsedBeforeRefund-txStateGas, floorDataGas)
 
-	// EIP-3529: tx_gas_refund = min(tx_gas_used_before_refund/5, refund_counter).
+	// EIP-3529 (pre-Bogotá): tx_gas_refund = min(tx_gas_used_before_refund/5, refund_counter).
+	// EIP-3298 (Bogotá): the cap is removed — the full counter is refunded (see calcRefund).
 	refund := st.calcRefund(gasUsedBeforeRefund)
 	if st.evm.Config.Tracer.HasGasHook() {
 		st.evm.Config.Tracer.EmitGasChange(tracing.Gas{Regular: gasLeft}, tracing.Gas{Regular: gasLeft + refund}, tracing.GasChangeTxRefunds)
@@ -1054,9 +1180,11 @@ func (st *stateTransition) settleGas(rules params.Rules, floorDataGas uint64) (g
 	gasLeft += refund
 	gasUsed = gasUsedBeforeRefund - refund
 
-	// EIP-7623: tx_gas_used = max(tx_gas_used_after_refund, calldata_floor).
+	// EIP-7623 / EIP-8131: tx_gas_used = max(tx_gas_used_after_refund, floor).
+	// The floor binds after refund accounting, so an EIP-3298 uncapped refund
+	// can never push the settled gas below it.
 	peakUsed = gasUsedBeforeRefund
-	if rules.IsPrague && gasUsed < floorDataGas {
+	if (rules.IsPrague || rules.IsBogota) && gasUsed < floorDataGas {
 		diff := floorDataGas - gasUsed
 		if st.evm.Config.Tracer.HasGasHook() {
 			st.evm.Config.Tracer.EmitGasChange(tracing.Gas{Regular: gasLeft}, tracing.Gas{Regular: gasLeft - diff}, tracing.GasChangeTxDataFloor)
@@ -1215,8 +1343,18 @@ func (st *stateTransition) applyAuthorizations(rules params.Rules, auths []types
 	return true
 }
 
-// calcRefund computes the EIP-3529 refund cap against tx_gas_used_before_refund.
+// calcRefund computes the refund applied at end-of-transaction settlement.
+// Pre-Bogotá it is the EIP-3529 cap: min(gasUsed/quotient, refund_counter).
+// Under Bogotá (EIP-3298) the cap is removed and the counter is returned in
+// full — refunds can never exceed charges by construction — with a defensive
+// clamp to gasUsedBeforeRefund retained so settlement can never go negative.
 func (st *stateTransition) calcRefund(gasUsedBeforeRefund uint64) uint64 {
+	if st.evm.ChainConfig().IsBogota(st.evm.Context.BlockNumber, st.evm.Context.Time) {
+		if refund := st.state.GetRefund(); refund < gasUsedBeforeRefund {
+			return refund
+		}
+		return gasUsedBeforeRefund
+	}
 	quotient := params.RefundQuotient
 	if st.evm.ChainConfig().IsLondon(st.evm.Context.BlockNumber) {
 		quotient = params.RefundQuotientEIP3529

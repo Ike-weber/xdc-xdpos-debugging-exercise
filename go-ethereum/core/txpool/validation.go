@@ -84,6 +84,31 @@ func ValidateTransaction(tx *types.Transaction, head *types.Header, signer types
 	if !rules.IsPrague && tx.Type() == types.SetCodeTxType {
 		return fmt.Errorf("%w: type %d rejected, pool not yet in Prague", core.ErrTxTypeNotSupported, tx.Type())
 	}
+	if tx.Type() == types.FrameTxType {
+		// EIP-8141 frame transactions are only admissible once the FrameTx
+		// fork is active on this chain. The fork is inactive by default
+		// (FrameTxTime unset) on every preset network configuration.
+		if !rules.IsFrameTx {
+			return fmt.Errorf("%w: type %d rejected, pool not yet in FrameTx fork", core.ErrTxTypeNotSupported, tx.Type())
+		}
+		// Fork-active validation: protocol-level signature rules and the
+		// EIP-7825 gas-limit constraint (EIP-8141 "Constraints"). The
+		// payload rules were already enforced by the decoder and by RPC
+		// argument validation.
+		if err := types.ValidateFrameSignatures(tx); err != nil {
+			return err
+		}
+		if err := types.ValidateFrameGasLimits(tx); err != nil {
+			return err
+		}
+		// EIP-8141 public-mempool rules: recognized validation-prefix
+		// shapes, the no-VERIFY-after-prefix rule, the verification-gas
+		// caps (MAX_VERIFY_GAS / MAX_VERIFY_STATE_GAS), and expiry-verifier
+		// deadline freshness against the current block timestamp.
+		if err := types.ValidateFrameMempoolPrefix(tx, head.Time); err != nil {
+			return err
+		}
+	}
 	// Check whether the init code size has been exceeded
 	if tx.To() == nil {
 		if err := vm.CheckMaxInitCodeSize(&rules, uint64(len(tx.Data()))); err != nil {
@@ -110,7 +135,21 @@ func ValidateTransaction(tx *types.Transaction, head *types.Header, signer types
 		return core.ErrTipVeryHigh
 	}
 	// Ensure gasFeeCap is greater than or equal to gasTipCap
-	if tx.GasFeeCapIntCmp(tx.GasTipCap()) < 0 {
+	if tx.Type() == types.FrameTxType {
+		// EIP-8141 "Fee budget": tx.fees.max_fee is a single aggregate
+		// budget over max_gas, not a per-gas cap, so the per-gas
+		// feeCap >= tipCap comparison does not apply (it would spuriously
+		// reject small aggregate budgets). Instead the budget must cover
+		// required_max_fee (max_gas * base_fee) of the current head; the
+		// authoritative including-block check runs again in frame
+		// execution.
+		if head.BaseFee != nil {
+			required := tx.FramePayload().RequiredMaxFee(head.BaseFee, nil)
+			if tx.GasFeeCapIntCmp(required) < 0 {
+				return fmt.Errorf("%w: max fee budget %v below required max fee %v", core.ErrFeeCapTooLow, tx.GasFeeCap(), required)
+			}
+		}
+	} else if tx.GasFeeCapIntCmp(tx.GasTipCap()) < 0 {
 		return core.ErrTipAboveFeeCap
 	}
 	// Make sure the transaction is signed properly
@@ -146,9 +185,10 @@ func ValidateTransaction(tx *types.Transaction, head *types.Header, signer types
 	if tx.Gas() < intrGas {
 		return fmt.Errorf("%w: gas %v, minimum needed %v", core.ErrIntrinsicGas, tx.Gas(), intrGas)
 	}
-	// Ensure the transaction can cover floor data gas.
-	if rules.IsPrague {
-		floorDataGas, err := core.FloorDataGas(rules, from, tx.To(), value, tx.Data(), tx.AccessList())
+	// Ensure the transaction can cover the content floor (EIP-7623 under
+	// Prague, EIP-8131 unified floor under Bogotá).
+	if rules.IsPrague || rules.IsBogota {
+		floorDataGas, err := core.FloorDataGas(rules, from, tx.To(), value, tx.Data(), tx.AccessList(), len(tx.SetCodeAuthorizations()), len(tx.BlobHashes()))
 		if err != nil {
 			return err
 		}
@@ -279,6 +319,12 @@ type ValidationOptionsWithState struct {
 	// ExistingCost is a mandatory callback to retrieve an already pooled
 	// transaction's cost with the given nonce to check for overdrafts.
 	ExistingCost func(addr common.Address, nonce uint64) *big.Int
+
+	// Now is the current block timestamp used for EIP-8141 frame-transaction
+	// prefix freshness when deriving the sender's worst-case admission cost
+	// (FrameTxSenderCost). Zero is valid (tests, empty chains); state-free
+	// accounting never fails expiry freshness, which only tightens the view.
+	Now uint64
 }
 
 // ValidateTransactionWithState is a helper method to check whether a transaction
@@ -309,6 +355,15 @@ func ValidateTransactionWithState(tx *types.Transaction, signer types.Signer, op
 		balance = opts.State.GetBalance(from).ToBig()
 		cost    = tx.Cost()
 	)
+	if tx.Type() == types.FrameTxType {
+		// EIP-8141: the sender's worst-case self-pay exposure is the aggregate
+		// frame value plus the aggregate fee cap. When the validation prefix
+		// delegates fee payment to a different payer, the sender covers the
+		// frame value only; the payer's maximum-fee solvency, reservations,
+		// validation simulation and settlement accounting are enforced by the
+		// frame pool and are not weakened here.
+		cost = core.FrameTxSenderCost(tx, opts.Now)
+	}
 	if balance.Cmp(cost) < 0 {
 		return fmt.Errorf("%w: balance %v, tx cost %v, overshot %v", core.ErrInsufficientFunds, balance, cost, new(big.Int).Sub(cost, balance))
 	}

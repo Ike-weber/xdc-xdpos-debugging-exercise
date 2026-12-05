@@ -2127,6 +2127,7 @@ type ChainConfig struct {
 	AmsterdamTime *uint64 `json:"amsterdamTime,omitempty"` // Amsterdam switch time (nil = no fork, 0 = already on amsterdam)
 	VerkleTime    *uint64 `json:"verkleTime,omitempty"`    // Verkle switch time (nil = no fork, 0 = already on verkle)
 	BogotaTime    *uint64 `json:"bogotaTime,omitempty"`    // Bogota switch time (nil = no fork, 0 = already on bogota)
+	FrameTxTime   *uint64 `json:"frameTxTime,omitempty"`   // FrameTx switch time (nil = no fork, 0 = already on frame txs); EIP-8141
 	// Note: UBTTime is declared further below (kept as an always-false XDC
 	// stub alongside IsUBT/IsUBTGenesis) — not duplicated here.
 
@@ -2941,6 +2942,13 @@ func (c *ChainConfig) IsBogota(num *big.Int, time uint64) bool {
 	return c.IsLondon(num) && isTimestampForked(c.BogotaTime, time)
 }
 
+// IsFrameTx returns whether time is either equal to the FrameTx fork time or
+// greater. EIP-8141 frame transactions are only admissible once this fork is
+// active. The fork is inactive by default (nil) on every preset config.
+func (c *ChainConfig) IsFrameTx(num *big.Int, time uint64) bool {
+	return c.IsLondon(num) && isTimestampForked(c.FrameTxTime, time)
+}
+
 // Note: IsUBT is NOT defined here — it is declared further below as an
 // always-false XDC stub (kept so TestProcessUBT / genesis_test.go compile).
 // A duplicate definition here would be a compile error.
@@ -3570,6 +3578,7 @@ type Rules struct {
 	IsBerlin, IsLondon                                      bool
 	IsMerge, IsShanghai, IsCancun, IsPrague, IsOsaka        bool
 	IsAmsterdam, IsVerkle, IsUBT, IsBogota                  bool
+	IsFrameTx                                               bool // EIP-8141 frame transactions (inactive unless FrameTxTime is set)
 	// IsEIP3860 gates the EIP-3860 initcode word-cost surcharge in
 	// IntrinsicGas (state_transition.go) and the MAX_INITCODE_SIZE check.
 	// Upstream geth couples this with IsShanghai. For XDC chains, this is
@@ -3658,7 +3667,19 @@ func (c *ChainConfig) Rules(num *big.Int, isMerge bool, timestamp uint64) Rules 
 		IsAmsterdam:      isMerge && c.IsAmsterdam(num, timestamp),
 		IsVerkle:         isVerkle,
 		IsEIP4762:        isVerkle,
-		IsBogota:         isMerge && c.IsBogota(num, timestamp),
+		// EIP-5920: NOT merge-gated, same reasoning as IsFrameTx below —
+		// XDPoS headers never have zero difficulty, so an isMerge-gated
+		// Rules field would keep Bogotá (and the PAY opcode) permanently
+		// inactive on every XDC chain even after BogotaTime is scheduled.
+		IsBogota: c.IsBogota(num, timestamp),
+		// EIP-8141: NOT merge-gated. The fork condition is defined by
+		// IsFrameTx itself (IsLondon && FrameTxTime reached), and XDPoS
+		// headers never have zero difficulty, so the isMerge signal
+		// (head.Difficulty.Sign() == 0) is permanently false on XDC chains.
+		// Merge-gating here made every FrameTx fail the pool's
+		// rules.IsFrameTx check ("pool not yet in FrameTx fork") even on
+		// chains with FrameTxTime active. See core/txpool/validation.go.
+		IsFrameTx: c.IsFrameTx(num, timestamp),
 		IsUBT:            false, // XDC never activates UBT; see the IsUBT stub below
 	}
 }

@@ -69,6 +69,7 @@ var (
 	osakaInstructionSet            = newOsakaInstructionSet()
 	amsterdamInstructionSet        = newAmsterdamInstructionSet()
 	bogotaInstructionSet           = newBogotaInstructionSet()
+	frameTxInstructionSet          = newFrameTxInstructionSet()
 
 	// XDC: instruction-set markers for Berlin..Shanghai (refs #740).
 	// Canonical XDPoSChain defers EIP-2929/3529/3860 from Berlin/London/
@@ -145,6 +146,18 @@ func validate(jt JumpTable) JumpTable {
 
 func newBogotaInstructionSet() JumpTable {
 	instructionSet := newAmsterdamInstructionSet()
+	enable5920(&instructionSet) // EIP-5920 (PAY opcode)
+	enable7709(&instructionSet) // EIP-7709 (BLOCKHASH served from state)
+	return validate(instructionSet)
+}
+
+// newFrameTxInstructionSet returns the instruction set active once the
+// EIP-8141 frame-transaction fork is scheduled. It extends the Bogota set
+// with the frame instructions (APPROVE and the introspection opcodes), which
+// halt exceptionally outside of frame transactions.
+func newFrameTxInstructionSet() JumpTable {
+	instructionSet := newBogotaInstructionSet()
+	enable8141(&instructionSet)
 	return validate(instructionSet)
 }
 

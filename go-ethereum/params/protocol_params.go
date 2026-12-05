@@ -17,6 +17,7 @@
 package params
 
 import (
+	"encoding/binary"
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -224,6 +225,8 @@ const (
 
 	HistoryServeWindow = 8191 // Number of blocks to serve historical block hashes for, EIP-2935.
 
+	BlockhashServeWindow uint64 = 256 // Number of blocks BLOCKHASH resolves from state, EIP-7709.
+
 	MaxBlockSize = 8_388_608 // maximum size of an RLP-encoded block
 
 	// BALItemCost is the gas-cost divisor for the EIP-7928 block access list
@@ -296,3 +299,12 @@ var (
 	EthBurnLogEvent     = common.HexToHash("0xcc16f5dbb4873280815c1ee09dbd06736cffcc184412cf7a71a0fdb75d397ca5") // keccak256('Burn(address,uint256)')
 
 )
+
+// HistoryStorageKey maps a block number to its slot in the EIP-2935
+// history ring buffer (HISTORY_SERVE_WINDOW entries): big-endian uint64
+// of number % HistoryServeWindow in bytes [24:32].
+func HistoryStorageKey(number uint64) common.Hash {
+	var key common.Hash
+	binary.BigEndian.PutUint64(key[24:], number%HistoryServeWindow)
+	return key
+}

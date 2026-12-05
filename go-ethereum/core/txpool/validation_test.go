@@ -18,6 +18,7 @@ package txpool
 
 import (
 	"crypto/ecdsa"
+	"encoding/binary"
 	"errors"
 	"math"
 	"math/big"
@@ -28,6 +29,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/params"
+	"github.com/holiman/uint256"
 )
 
 func TestValidateTransactionEIP2681(t *testing.T) {
@@ -112,4 +114,152 @@ func createTestTransaction(key *ecdsa.PrivateKey, nonce uint64) *types.Transacti
 	tx := types.NewTx(txdata)
 	signedTx, _ := types.SignTx(tx, types.HomesteadSigner{}, key)
 	return signedTx
+}
+
+// TestValidateTransactionFrameTxForkGate covers EIP-8141 pool validation:
+// frame transactions are rejected while the FrameTx fork is inactive
+// (the default on every preset network), and once the fork is active the
+// protocol signature rules and the EIP-7825 gas-limit constraint apply.
+func TestValidateTransactionFrameTxForkGate(t *testing.T) {
+	makeFrameTx := func(executionGas uint64, sigs []types.FrameSignature) *types.Transaction {
+		return types.NewFrameTx(
+			uint256.NewInt(1), // TestChainConfig chain ID
+			0,
+			common.HexToAddress("0x00000000000000000000000000000000000bbbbb"),
+			[]types.Frame{
+				// Recognized self-relay validation prefix: self_verify.
+				{Mode: types.FrameModeVerify, Flags: 0x3, Limits: types.FrameLimits{Execution: executionGas}},
+			},
+			sigs,
+			types.FrameFees{
+				GasTipCap:  uint256.NewInt(1),
+				GasFeeCap:  uint256.NewInt(100),
+				BlobFeeCap: uint256.NewInt(0),
+			},
+			nil,
+		)
+	}
+
+	// makeUnrecognizedPrefixTx builds a frame sequence outside the four
+	// recognized validation prefixes (a bare DEFAULT + SENDER pair).
+	makeUnrecognizedPrefixTx := func() *types.Transaction {
+		target := common.HexToAddress("0x00000000000000000000000000000000000aaaaa")
+		return types.NewFrameTx(
+			uint256.NewInt(1),
+			0,
+			common.HexToAddress("0x00000000000000000000000000000000000bbbbb"),
+			[]types.Frame{
+				{Mode: types.FrameModeDefault, Limits: types.FrameLimits{Execution: 50000}},
+				{Mode: types.FrameModeSender, Limits: types.FrameLimits{Execution: 50000}, Value: uint256.NewInt(1), Target: &target},
+			},
+			nil,
+			types.FrameFees{
+				GasTipCap:  uint256.NewInt(1),
+				GasFeeCap:  uint256.NewInt(100),
+				BlobFeeCap: uint256.NewInt(0),
+			},
+			nil,
+		)
+	}
+
+	// makeExpiryTx builds a self-relay prefix prefixed by an expiry
+	// verifier frame carrying the given deadline.
+	makeExpiryTx := func(deadline uint64) *types.Transaction {
+		var data [8]byte
+		binary.BigEndian.PutUint64(data[:], deadline)
+		verifier := types.FrameExpiryVerifier
+		return types.NewFrameTx(
+			uint256.NewInt(1),
+			0,
+			common.HexToAddress("0x00000000000000000000000000000000000bbbbb"),
+			[]types.Frame{
+				{Mode: types.FrameModeVerify, Target: &verifier, Flags: 0x0, Data: data[:], Limits: types.FrameLimits{Execution: 10000}},
+				{Mode: types.FrameModeVerify, Flags: 0x3, Limits: types.FrameLimits{Execution: 50000}},
+			},
+			nil,
+			types.FrameFees{
+				GasTipCap:  uint256.NewInt(1),
+				GasFeeCap:  uint256.NewInt(100),
+				BlobFeeCap: uint256.NewInt(0),
+			},
+			nil,
+		)
+	}
+
+	head := &types.Header{
+		Number:     big.NewInt(1),
+		GasLimit:   5_000_000,
+		Time:       1,
+		Difficulty: big.NewInt(0), // merge rules active
+	}
+	opts := &ValidationOptions{
+		Accept:       0xFF, // accept all transaction types
+		MaxSize:      32 * 1024 * 1024,
+		MaxBlobCount: 6,
+		MinTip:       big.NewInt(0),
+	}
+
+	// Case 1: fork inactive (default config): rejection even with Accept=0xFF.
+	opts.Config = params.TestChainConfig
+	if err := ValidateTransaction(makeFrameTx(100000, nil), head, types.LatestSigner(params.TestChainConfig), opts); err == nil {
+		t.Fatal("frame transaction accepted while FrameTx fork inactive")
+	} else if !errors.Is(err, core.ErrTxTypeNotSupported) {
+		t.Fatalf("unexpected error for inactive fork: %v", err)
+	}
+
+	// Fork-active configuration: same preset with FrameTxTime scheduled at 0.
+	activeCfg := *params.TestChainConfig
+	activeCfg.FrameTxTime = new(uint64)
+	*activeCfg.FrameTxTime = 0
+	signer := types.MakeSigner(&activeCfg, head.Number, head.Time)
+	opts.Config = &activeCfg
+
+	// Case 2: fork active, well-formed transaction passes static validation.
+	if err := ValidateTransaction(makeFrameTx(100000, nil), head, signer, opts); err != nil {
+		t.Fatalf("valid frame transaction rejected at active fork: %v", err)
+	}
+
+	// Case 3: fork active, structurally invalid signature entry (recovery id
+	// of 2 with zero scalars) fails ValidateFrameSignatures.
+	badSig := make([]byte, 65)
+	badSig[0] = 0x02 // v = 2, an unsupported recovery id
+	badSigs := []types.FrameSignature{
+		{Scheme: types.FrameSigSchemeSecp256k1, Signature: badSig},
+	}
+	if err := ValidateTransaction(makeFrameTx(100000, badSigs), head, signer, opts); err == nil {
+		t.Fatal("frame transaction with invalid signature accepted")
+	}
+
+	// Case 4: fork active, execution gas over the EIP-7825 cap fails.
+	if err := ValidateTransaction(makeFrameTx(params.MaxTxGas, nil), head, signer, opts); err == nil {
+		t.Fatal("frame transaction over TX_MAX_GAS_LIMIT accepted")
+	}
+
+	// Case 5: fork active, a frame sequence outside the recognized
+	// validation prefixes fails the EIP-8141 public-mempool structural rules.
+	if err := ValidateTransaction(makeUnrecognizedPrefixTx(), head, signer, opts); err == nil {
+		t.Fatal("frame transaction with unrecognized validation prefix accepted")
+	} else if !errors.Is(err, types.ErrFrameValidationPrefix) {
+		t.Fatalf("unexpected error for unrecognized prefix: %v", err)
+	}
+
+	// Case 6: fork active, a recognized prefix whose declared execution
+	// limits exceed MAX_VERIFY_GAS fails admission.
+	if err := ValidateTransaction(makeFrameTx(types.FrameMaxVerifyGas+1, nil), head, signer, opts); err == nil {
+		t.Fatal("frame transaction over MAX_VERIFY_GAS accepted")
+	} else if !errors.Is(err, types.ErrFrameValidationPrefix) {
+		t.Fatalf("unexpected error for verify-gas cap: %v", err)
+	}
+
+	// Case 7: expiry verifier deadline freshness against the head
+	// timestamp (head.Time == 1). A future deadline is admitted; deadline
+	// 0 is expired and must be dropped.
+	if err := ValidateTransaction(makeExpiryTx(1000), head, signer, opts); err != nil {
+		t.Fatalf("frame transaction with future expiry deadline rejected: %v", err)
+	}
+	if err := ValidateTransaction(makeExpiryTx(0), head, signer, opts); err == nil {
+		t.Fatal("frame transaction with expired expiry deadline accepted")
+	} else if !errors.Is(err, types.ErrFrameValidationPrefix) {
+		t.Fatalf("unexpected error for expired deadline: %v", err)
+	}
 }

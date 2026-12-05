@@ -117,6 +117,15 @@ func Estimate(ctx context.Context, call *core.Message, opts *Options, gasCap uin
 		log.Debug("Caller gas above allowance, capping", "requested", hi, "cap", gasCap)
 		hi = gasCap
 	}
+	// EIP-8131: under Bogotá the estimate must never fall below the unified
+	// content floor (spec §Backwards Compatibility — eth_estimateGas MUST
+	// compute tx_floor). Computed once and clamped onto every success path.
+	var floor uint64
+	if rules := opts.Config.Rules(opts.Header.Number, opts.Header.Difficulty == nil || opts.Header.Difficulty.Sign() == 0, opts.Header.Time); rules.IsBogota {
+		if f, err := core.FloorDataGas(rules, call.From, call.To, call.Value, call.Data, call.AccessList, len(call.SetCodeAuthorizations), len(call.BlobHashes)); err == nil {
+			floor = f
+		}
+	}
 	// If the transaction is a plain value transfer, short circuit estimation and
 	// directly try 21000. Returning 21000 without any execution is dangerous as
 	// some tx field combos might bump the price up even for plain transfers (e.g.
@@ -125,7 +134,7 @@ func Estimate(ctx context.Context, call *core.Message, opts *Options, gasCap uin
 		if call.To != nil && opts.State.GetCodeSize(*call.To) == 0 {
 			failed, _, err := execute(ctx, call, opts, params.TxGas)
 			if !failed && err == nil {
-				return params.TxGas, nil, nil
+				return max(params.TxGas, floor), nil, nil
 			}
 		}
 	}
@@ -197,7 +206,7 @@ func Estimate(ctx context.Context, call *core.Message, opts *Options, gasCap uin
 			hi = mid
 		}
 	}
-	return hi, nil, nil
+	return max(hi, floor), nil, nil
 }
 
 // execute is a helper that executes the transaction under a given gas limit and

@@ -34,6 +34,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/internal/telemetry"
+	"github.com/ethereum/go-ethereum/log"
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/ethereum/go-ethereum/trie"
 	"github.com/holiman/uint256"
@@ -267,8 +268,10 @@ func PreExecution(ctx context.Context, beaconRoot *common.Hash, parent *types.He
 	if beaconRoot != nil {
 		ProcessBeaconBlockRoot(*beaconRoot, evm, blockAccessList)
 	}
-	// EIP-2935
-	if config.IsPrague(number, time) || config.IsUBT(number, time) {
+	// EIP-2935: serve parent block hash from state. Upstream gates this on
+	// Prague/UBT; on XDC the ring is also populated from Bogotá onward so
+	// EIP-7709's state-serving BLOCKHASH has history to read.
+	if config.IsPrague(number, time) || config.IsUBT(number, time) || config.IsBogota(number, time) {
 		ProcessParentBlockHash(parent.Hash(), evm, blockAccessList)
 	}
 	return blockAccessList
@@ -375,8 +378,9 @@ func MakeReceipt(evm *vm.EVM, result *ExecutionResult, statedb *state.StateDB, b
 		receipt.BlobGasPrice = evm.Context.BlobBaseFee
 	}
 
-	// If the transaction created a contract, store the creation address in the receipt.
-	if tx.To() == nil {
+	// If the transaction created a contract, store the creation address in
+	// the receipt. Frame transactions never create contracts.
+	if tx.To() == nil && tx.Type() != types.FrameTxType {
 		receipt.ContractAddress = crypto.CreateAddress(evm.TxContext.Origin, tx.Nonce())
 	}
 
@@ -386,6 +390,31 @@ func MakeReceipt(evm *vm.EVM, result *ExecutionResult, statedb *state.StateDB, b
 	receipt.BlockHash = blockHash
 	receipt.BlockNumber = blockNumber
 	receipt.TransactionIndex = uint(statedb.TxIndex())
+
+	// EIP-8141: attach the frame receipts and the fee payer. The
+	// transaction's logs are the concatenation of the frame logs in frame
+	// order (the driver discards rolled-back logs via the state journal), so
+	// the per-frame grouping must partition receipt.Logs exactly.
+	if tx.Type() == types.FrameTxType {
+		if result.Payer != nil {
+			receipt.Payer = result.Payer
+		}
+		if len(result.FrameReceipts) > 0 {
+			receipt.FrameReceipts = make([]*types.FrameReceipt, len(result.FrameReceipts))
+			frameLogCount := 0
+			for i := range result.FrameReceipts {
+				receipt.FrameReceipts[i] = &result.FrameReceipts[i]
+				frameLogCount += len(result.FrameReceipts[i].Logs)
+			}
+			if frameLogCount != len(receipt.Logs) {
+				log.Error("FrameTx receipt log mismatch", "tx", tx.Hash(),
+					"frameLogs", frameLogCount, "txLogs", len(receipt.Logs))
+			}
+			// The payload carries no transaction-level status; derive one
+			// from the per-frame statuses for interfaces that need it.
+			receipt.Status = types.DeriveFrameTxStatus(receipt.FrameReceipts)
+		}
+	}
 	return receipt
 }
 
@@ -466,32 +495,46 @@ func ProcessParentBlockHash(prevHash common.Hash, evm *vm.EVM, blockAccessList *
 	// Prague chains ship the contract pre-deployed, so len(code) > 0 and this is
 	// skipped. Refs XDCIndia/ethOne#39.
 	blockNumber := evm.Context.BlockNumber
-	if forkBlock := evm.ChainConfig().PragueBlock; len(code) == 0 && forkBlock != nil &&
-		blockNumber != nil && blockNumber.Cmp(forkBlock) >= 0 {
-		if !evm.StateDB.Exist(params.HistoryStorageAddress) {
-			evm.StateDB.CreateAccount(params.HistoryStorageAddress)
-		}
-		if evm.StateDB.GetNonce(params.HistoryStorageAddress) == 0 {
-			evm.StateDB.SetNonce(params.HistoryStorageAddress, 1, tracing.NonceChangeUnspecified)
-		}
-		evm.StateDB.SetCode(params.HistoryStorageAddress, params.HistoryStorageCode, tracing.CodeChangeGenesis)
-		if blockNumber.Sign() > 0 {
-			end := blockNumber.Uint64() - 1
-			start := end
-			if end+1 > params.HistoryServeWindow {
-				start = end + 1 - params.HistoryServeWindow
+	if len(code) == 0 && blockNumber != nil {
+		forkBlock := evm.ChainConfig().PragueBlock
+		bogota := evm.ChainConfig().IsBogota(blockNumber, evm.Context.Time)
+		if (forkBlock != nil && blockNumber.Cmp(forkBlock) >= 0) || bogota {
+			if !evm.StateDB.Exist(params.HistoryStorageAddress) {
+				evm.StateDB.CreateAccount(params.HistoryStorageAddress)
 			}
-			if forkBlock.Sign() > 0 {
-				if forkStart := forkBlock.Uint64() - 1; forkStart > start {
-					start = forkStart
-				}
+			if evm.StateDB.GetNonce(params.HistoryStorageAddress) == 0 {
+				evm.StateDB.SetNonce(params.HistoryStorageAddress, 1, tracing.NonceChangeUnspecified)
 			}
-			for n := start; n <= end; n++ {
-				hash := evm.Context.GetHash(n)
-				if hash == (common.Hash{}) {
-					continue
+			evm.StateDB.SetCode(params.HistoryStorageAddress, params.HistoryStorageCode, tracing.CodeChangeGenesis)
+			if blockNumber.Sign() > 0 {
+				end := blockNumber.Uint64() - 1
+				start := end
+				if bogota && forkBlock == nil {
+					// EIP-7709 (Bogotá without Prague): no fork-block bound
+					// exists to limit the backfill, so fill the full window
+					// available from genesis (saturating at HISTORY_SERVE_
+					// WINDOW) — the first Bogotá block must be able to serve
+					// its whole BLOCKHASH window immediately.
+					if end+1 > params.HistoryServeWindow {
+						start = end + 1 - params.HistoryServeWindow
+					} else {
+						start = 0
+					}
+				} else if end+1 > params.HistoryServeWindow {
+					start = end + 1 - params.HistoryServeWindow
 				}
-				evm.StateDB.SetState(params.HistoryStorageAddress, historyStorageKey(n), hash)
+				if forkBlock != nil && forkBlock.Sign() > 0 {
+					if forkStart := forkBlock.Uint64() - 1; forkStart > start {
+						start = forkStart
+					}
+				}
+				for n := start; n <= end; n++ {
+					hash := evm.Context.GetHash(n)
+					if hash == (common.Hash{}) {
+						continue
+					}
+					evm.StateDB.SetState(params.HistoryStorageAddress, historyStorageKey(n), hash)
+				}
 			}
 		}
 	}

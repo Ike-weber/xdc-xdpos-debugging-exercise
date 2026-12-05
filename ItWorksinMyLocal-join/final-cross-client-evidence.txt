@@ -1,0 +1,49 @@
+===== FINAL CROSS-CLIENT XDPoS EVIDENCE =====
+Sun Oct  4 19:09:13 UTC 2026
+
+===== VALIDATOR HEADS =====
+RPC 8611 block={"jsonrpc":"2.0","id":1,"result":"0x956"}
+
+RPC 8612 block={"jsonrpc":"2.0","id":1,"result":"0x956"}
+
+RPC 8615 block={"jsonrpc":"2.0","id":1,"result":"0x956"}
+RPC 8616 block={"jsonrpc":"2.0","id":1,"result":"0x956"}
+
+===== JOIN CLIENT HEADS =====
+RPC 9945 block={"jsonrpc":"2.0","id":1,"result":"0x956"}
+RPC 10045 block={"jsonrpc":"2.0","result":"0x6f1","id":1}
+RPC 10145 block={"jsonrpc":"2.0","id":1,"result":"0x956"}
+RPC 10245 block={"jsonrpc":"2.0","id":1,"result":"0x71f"}
+
+
+===== JOIN CLIENT PEERS =====
+RPC 9945 peers={"jsonrpc":"2.0","id":1,"result":"0x4"}
+RPC 10045 peers={"jsonrpc":"2.0","result":"0x4","id":1}
+RPC 10145 peers={"jsonrpc":"2.0","id":1,"result":"0x0"}
+RPC 10245 peers={"jsonrpc":"2.0","id":1,"result":"0x4"}
+
+
+===== XDPoS MASTERNODES =====
+{"jsonrpc":"2.0","id":1,"result":["0x399cacbafb065bd71c289133a4ef581cfb8ba74a","0x525969aef1a465f5882e34e6a2353e585cc395b2","0x737c5db6af1315c9456e0eebc1ebce5affcdc126","0x844f7f50b9290923d7930a5194f3323facc5aef9"]}
+
+===== GENESIS =====
+11:      "epoch": 900,
+14:      "gap": 450,
+18:        "SwitchEpoch": 0,
+21:          "maxMasternodes": 108,
+34:            "maxMasternodes": 108,
+
+===== XONE MINING SUPPORT =====
+    	Enable mining/block production (XDPoS V2); also engages full state execution during sync
+  -miner.etherbase string
+    	Public address for block mining rewards (XDPoS V2 coinbase)
+  -miner.gaslimit uint
+    	Target gas ceiling for mined blocks
+  -miner.gasprice uint
+--
+  -unlock string
+    	Address to unlock via keystore (defaults to --miner.etherbase)
+  -verbosity int
+    	Log level 0-5 (0=silent, 5=trace) (default 3)
+  -version
+    	Print version and exit

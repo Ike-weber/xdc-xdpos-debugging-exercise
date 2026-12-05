@@ -130,6 +130,15 @@ type EVM struct {
 	readOnly   bool   // Whether to throw on stateful modifications
 	returnData []byte // Last CALL's return data for subsequent reuse
 
+	// frameCtx carries the EIP-8141 frame-transaction execution state. It is
+	// non-nil only while a frame transaction is being executed.
+	frameCtx *FrameContext
+
+	// meter is the EIP-8279 runtime byte-access-list meter. It is non-nil
+	// only for Bogotá user transactions executed via ApplyMessage; system
+	// calls and EIP-8141 frame transactions leave it nil (no metering).
+	meter *BALMeter
+
 	arena *stackArena
 }
 
@@ -161,6 +170,8 @@ func NewEVM(blockCtx BlockContext, statedb StateDB, chainConfig *params.ChainCon
 	// gas costs vs canonical and the state root diverges at every block.
 	isXDC := evm.chainConfig.IsXDC()
 	switch {
+	case evm.chainRules.IsFrameTx:
+		evm.table = &frameTxInstructionSet
 	case evm.chainRules.IsBogota:
 		evm.table = &bogotaInstructionSet
 	case evm.chainRules.IsAmsterdam:
@@ -333,7 +344,12 @@ func (evm *EVM) Call(caller common.Address, addr common.Address, input []byte, g
 		ret, gas, err = RunPrecompiledContract(evm.StateDB, p, addr, input, gas, evm.Config.Tracer, evm.chainRules)
 	} else {
 		// Initialise a new contract and set the code that is to be used by the EVM.
-		code := evm.resolveCode(addr)
+		code, ok := evm.resolveCode(addr)
+		if !ok {
+			// D2: metering the delegation target ran out of gas.
+			evm.StateDB.RevertToSnapshot(snapshot)
+			return nil, gas.ExitHalt(), ErrOutOfGas
+		}
 		if len(code) == 0 {
 			ret, err = nil, nil // gas is unchanged
 		} else {
@@ -392,7 +408,13 @@ func (evm *EVM) CallCode(caller common.Address, addr common.Address, input []byt
 		// Initialise a new contract and set the code that is to be used by the EVM.
 		// The contract is a scoped environment for this execution context only.
 		contract := NewContract(caller, caller, value, gas, evm.jumpDests)
-		contract.SetCallCode(evm.resolveCodeHash(addr), evm.resolveCode(addr))
+		code, ok := evm.resolveCode(addr)
+		if !ok {
+			// D2: metering the delegation target ran out of gas.
+			evm.StateDB.RevertToSnapshot(snapshot)
+			return nil, gas.ExitHalt(), ErrOutOfGas
+		}
+		contract.SetCallCode(evm.resolveCodeHash(addr), code)
 		ret, err = evm.Run(contract, input, false)
 		gas = contract.Gas
 	}
@@ -436,7 +458,13 @@ func (evm *EVM) DelegateCall(originCaller common.Address, caller common.Address,
 		ret, gas, err = RunPrecompiledContract(evm.StateDB, p, addr, input, gas, evm.Config.Tracer, evm.chainRules)
 	} else {
 		contract := NewContract(originCaller, caller, value, gas, evm.jumpDests)
-		contract.SetCallCode(evm.resolveCodeHash(addr), evm.resolveCode(addr))
+		code, ok := evm.resolveCode(addr)
+		if !ok {
+			// D2: metering the delegation target ran out of gas.
+			evm.StateDB.RevertToSnapshot(snapshot)
+			return nil, gas.ExitHalt(), ErrOutOfGas
+		}
+		contract.SetCallCode(evm.resolveCodeHash(addr), code)
 		ret, err = evm.Run(contract, input, false)
 		gas = contract.Gas
 	}
@@ -502,7 +530,13 @@ func (evm *EVM) StaticCall(caller common.Address, addr common.Address, input []b
 		ret, gas, err = RunPrecompiledContract(evm.StateDB, p, addr, input, gas, evm.Config.Tracer, evm.chainRules)
 	} else {
 		contract := NewContract(caller, addr, new(uint256.Int), gas, evm.jumpDests)
-		contract.SetCallCode(evm.resolveCodeHash(addr), evm.resolveCode(addr))
+		code, ok := evm.resolveCode(addr)
+		if !ok {
+			// D2: metering the delegation target ran out of gas.
+			evm.StateDB.RevertToSnapshot(snapshot)
+			return nil, gas.ExitHalt(), ErrOutOfGas
+		}
+		contract.SetCallCode(evm.resolveCodeHash(addr), code)
 		ret, err = evm.Run(contract, input, true)
 		gas = contract.Gas
 	}
@@ -581,6 +615,17 @@ func (evm *EVM) create(caller common.Address, code []byte, gas GasBudget, value 
 	if err != nil {
 		return nil, common.Address{}, gas, err
 	}
+	// EIP-8279: meter the CREATE/CREATE2 BAL additions — the deployed
+	// address first-touch (20 B), the creator and new-contract nonces
+	// (8 B each) and, for an endowment to a different account, the
+	// sender+recipient balance pair (64 B). A budget exhaustion halts
+	// before the insertions are retained.
+	if !evm.meterAccount(address) || !evm.meterNonce() || !evm.meterNonce() {
+		return nil, common.Address{}, gas.ExitHalt(), ErrOutOfGas
+	}
+	if !value.IsZero() && caller != address && !evm.meterBalancePair() {
+		return nil, common.Address{}, gas.ExitHalt(), ErrOutOfGas
+	}
 	// Increment the caller's nonce after passing all validations
 	evm.StateDB.SetNonce(caller, evm.StateDB.GetNonce(caller)+1, tracing.NonceChangeContractCreator)
 
@@ -657,6 +702,13 @@ func (evm *EVM) create(caller common.Address, code []byte, gas GasBudget, value 
 	contract.IsDeployment = true
 
 	ret, err = evm.initNewContract(contract, address)
+
+	// EIP-8279: meter the deployed code bytes (one byte of BAL per byte of
+	// code) on successful creation. A budget exhaustion is promoted to an
+	// exceptional halt so the deployment reverts through the regular path.
+	if err == nil && !evm.meterCode(uint64(len(ret))) {
+		err = ErrOutOfGas
+	}
 
 	// Special case: ErrCodeStoreOutOfGas pre-Homestead does NOT roll back
 	// state and gas is preserved (i.e., treated as success).
@@ -746,16 +798,24 @@ func (evm *EVM) Create2(caller common.Address, code []byte, gas GasBudget, endow
 
 // resolveCode returns the code associated with the provided account. After
 // Prague, it can also resolve code pointed to by a delegation designator.
-func (evm *EVM) resolveCode(addr common.Address) []byte {
+// Under EIP-8279 (protocol decision D2, approved 2026-11-10) following a
+// delegation meters the delegation target (+20 B, first touch per tx;
+// out-of-gas on meter failure) — matching Nethermind
+// EvmInstructions.Call.cs:183. The second return value is false when
+// metering ran out of gas.
+func (evm *EVM) resolveCode(addr common.Address) ([]byte, bool) {
 	code := evm.StateDB.GetCode(addr)
 	if !evm.chainRules.IsPrague {
-		return code
+		return code, true
 	}
 	if target, ok := types.ParseDelegation(code); ok {
 		// Note we only follow one level of delegation.
-		return evm.StateDB.GetCode(target)
+		if !evm.meterAccount(target) {
+			return nil, false
+		}
+		return evm.StateDB.GetCode(target), true
 	}
-	return code
+	return code, true
 }
 
 // resolveCodeHash returns the code hash associated with the provided address.

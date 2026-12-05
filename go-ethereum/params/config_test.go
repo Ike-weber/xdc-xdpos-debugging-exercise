@@ -155,3 +155,78 @@ func TestTimestampCompatError(t *testing.T) {
 	require.Equal(t, newTimestampCompatError(errWhat, newUint64(0), newUint64(1681338455)).Error(),
 		"mismatching Shanghai fork timestamp in database (have timestamp 0, want timestamp 1681338455, rewindto timestamp 0)")
 }
+
+// TestIsFrameTx verifies that the EIP-8141 frame-transaction fork is inactive
+// by default and only activates at-or-after the configured timestamp.
+func TestIsFrameTx(t *testing.T) {
+	num := big.NewInt(1)
+	// nil fork time (every preset network default): never active.
+	cfg := &ChainConfig{ChainID: big.NewInt(1), LondonBlock: big.NewInt(0)}
+	if cfg.IsFrameTx(num, 0) || cfg.IsFrameTx(num, math.MaxUint64) {
+		t.Fatal("FrameTx fork active with nil FrameTxTime")
+	}
+	if rules := cfg.Rules(num, true, math.MaxUint64); rules.IsFrameTx {
+		t.Fatal("Rules.IsFrameTx set with nil FrameTxTime")
+	}
+	// Scheduled in the future: inactive before, active at, active after.
+	future := uint64(1_000_000)
+	cfg.FrameTxTime = &future
+	if cfg.IsFrameTx(num, future-1) {
+		t.Fatal("FrameTx fork active before its timestamp")
+	}
+	if !cfg.IsFrameTx(num, future) || !cfg.IsFrameTx(num, future+1) {
+		t.Fatal("FrameTx fork inactive at/after its timestamp")
+	}
+	// Pre-London chain: the fork must not activate regardless of time.
+	preLondon := &ChainConfig{ChainID: big.NewInt(1), LondonBlock: big.NewInt(100), FrameTxTime: &future}
+	if preLondon.IsFrameTx(num, future+1) {
+		t.Fatal("FrameTx fork active on pre-London chain")
+	}
+}
+
+// TestIsBogota verifies that the EIP-5920 (PAY opcode) Bogotá fork is
+// inactive by default, activates at-or-after its timestamp, and — unlike the
+// merge-gated timestamp forks — is NOT gated on the post-merge
+// zero-difficulty signal: XDPoS headers always carry difficulty 1/2, so an
+// isMerge-gated Rules field would be permanently false on every XDC chain
+// (the documented IsFrameTx trap; see the comment at config.go Rules()).
+func TestIsBogota(t *testing.T) {
+	num := big.NewInt(1)
+	// nil fork time (every preset network default): never active.
+	cfg := &ChainConfig{ChainID: big.NewInt(1), LondonBlock: big.NewInt(0)}
+	if cfg.IsBogota(num, 0) || cfg.IsBogota(num, math.MaxUint64) {
+		t.Fatal("Bogota fork active with nil BogotaTime")
+	}
+	if rules := cfg.Rules(num, true, math.MaxUint64); rules.IsBogota {
+		t.Fatal("Rules.IsBogota set with nil BogotaTime")
+	}
+	if rules := cfg.Rules(num, false, math.MaxUint64); rules.IsBogota {
+		t.Fatal("Rules.IsBogota set with nil BogotaTime (isMerge=false)")
+	}
+	// Scheduled in the future: inactive before, active at, active after.
+	future := uint64(1_000_000)
+	cfg.BogotaTime = &future
+	if cfg.IsBogota(num, future-1) {
+		t.Fatal("Bogota fork active before its timestamp")
+	}
+	if !cfg.IsBogota(num, future) || !cfg.IsBogota(num, future+1) {
+		t.Fatal("Bogota fork inactive at/after its timestamp")
+	}
+	// NOT merge-gated: the XDPoS-shaped header (isMerge=false) must still see
+	// the fork once scheduled. This is the regression pin for the
+	// `isMerge && c.IsBogota(...)` defect.
+	if rules := cfg.Rules(num, false, future+1); !rules.IsBogota {
+		t.Fatal("Rules.IsBogota not set with isMerge=false (merge-gated defect)")
+	}
+	if rules := cfg.Rules(num, true, future+1); !rules.IsBogota {
+		t.Fatal("Rules.IsBogota not set with isMerge=true")
+	}
+	// Pre-London chain: the fork must not activate regardless of time.
+	preLondon := &ChainConfig{ChainID: big.NewInt(1), LondonBlock: big.NewInt(100), BogotaTime: &future}
+	if preLondon.IsBogota(num, future+1) {
+		t.Fatal("Bogota fork active on pre-London chain")
+	}
+	if rules := preLondon.Rules(num, false, future+1); rules.IsBogota {
+		t.Fatal("Rules.IsBogota set on pre-London chain")
+	}
+}

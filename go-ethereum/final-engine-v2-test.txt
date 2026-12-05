@@ -1,0 +1,11 @@
+FINAL ENGINE_V2 TEST
+====================
+
+Command:
+go test -count=1 ./consensus/XDPoS/engines/engine_v2/
+
+Result:
+ok      github.com/ethereum/go-ethereum/consensus/XDPoS/engines/engine_v2
+
+Status:
+PASS

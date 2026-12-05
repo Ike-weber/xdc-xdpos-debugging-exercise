@@ -16,11 +16,12 @@ func _() {
 	_ = x[NonceChangeAuthorization-5]
 	_ = x[NonceChangeRevert-6]
 	_ = x[NonceChangeSelfdestruct-7]
+	_ = x[NonceChangeApproval-8]
 }
 
-const _NonceChangeReason_name = "UnspecifiedGenesisEoACallContractCreatorNewContractAuthorizationRevertSelfdestruct"
+const _NonceChangeReason_name = "UnspecifiedGenesisEoACallContractCreatorNewContractAuthorizationRevertSelfdestructApproval"
 
-var _NonceChangeReason_index = [...]uint8{0, 11, 18, 25, 40, 51, 64, 70, 82}
+var _NonceChangeReason_index = [...]uint8{0, 11, 18, 25, 40, 51, 64, 70, 82, 90}
 
 func (i NonceChangeReason) String() string {
 	idx := int(i) - 0

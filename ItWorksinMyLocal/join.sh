@@ -1199,16 +1199,21 @@ PY
     $NM_SYNC $MP_ARG $NM_ES ) &
 elif [ "$CLIENT" = xone ]; then
   # xone-native (XDCIndia/xOneGo): go-ethereum-derived XDPoS client with
-  # single-dash flags. Sync-only join here -- it recognises XDPoS from the genesis
-  # (config-driven) and inits from -override.genesis on a fresh datadir. Sealing
-  # needs a raw -miner.key, which a sync join doesn't carry, so --mine is noted.
-  [ -n "$MINEADDR" ] && echo "note: --mine ignored (xone join is sync-only; sealing needs -miner.key)" >&2
+  # single-dash flags. Mining join here -- it recognises XDPoS from the genesis
+  # (config-driven) and inits from -override.genesis on a fresh datadir.
+  [ -n "$MINEADDR" ] && echo "note: --mine ENABLED for xone (mining active)" >&2
   mkdir -p "$DATADIR"
   XONE_ES=""; [ -n "$full" ] && XONE_ES="-ethstats $full"
   MP_ARG=""; [ -n "$MAXPEERS" ] && MP_ARG="-maxpeers $MAXPEERS"
+  MINE_FLAGS=""
+  if [ -n "$MINEADDR" ]; then
+    touch .pwd
+    MINE_FLAGS="--unlock $MINEADDR --password ./.pwd"
+  fi
   "$XDC" -override.genesis "$GENESIS" -networkid "$NETWORKID" -syncmode "$SYNCMODE" \
     -datadir "$DATADIR" -port "$PORT" -discovery.port "$PORT" -nat "extip:${IP}" \
-    -bootnodes "$BOOTNODES" $MP_ARG -miner.gaslimit "$GAS_LIMIT" \
+    -bootnodes "$BOOTNODES" $MP_ARG $MINE_FLAGS -miner.gaslimit "$GAS_LIMIT" \
+    -mine -miner.etherbase=$MINEADDR -miner.gasprice=1 \
     -http -http.addr 0.0.0.0 -http.port "$RPCPORT" -http.vhosts "*" \
     -http.api eth,net,web3,admin,debug,txpool,XDPoS \
     -authrpc.port "$AUTHRPC_PORT" \

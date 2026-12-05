@@ -250,6 +250,10 @@ func opAddress(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 func opBalance(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 	slot := scope.Stack.peek()
 	address := common.Address(slot.Bytes20())
+	// EIP-8279: account first-touch (20 B per distinct address).
+	if !evm.meterAccount(address) {
+		return nil, ErrOutOfGas
+	}
 	slot.Set(evm.StateDB.GetBalance(address))
 	return nil, nil
 }
@@ -324,6 +328,11 @@ func opReturnDataCopy(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error)
 
 func opExtCodeSize(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 	slot := scope.Stack.peek()
+	// EIP-8279: account first-touch (20 B per distinct address). Warm
+	// access-list presence does not exempt the BAL addition.
+	if !evm.meterAccount(common.Address(slot.Bytes20())) {
+		return nil, ErrOutOfGas
+	}
 	slot.SetUint64(uint64(evm.StateDB.GetCodeSize(slot.Bytes20())))
 	return nil, nil
 }
@@ -491,6 +500,11 @@ func opMstore8(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 func opSload(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 	loc := scope.Stack.peek()
 	hash := common.Hash(loc.Bytes32())
+	// EIP-8279: storage key first-touch (32 B per distinct (account, key)).
+	// Metering is independent of EVM warm/cold state.
+	if !evm.meterStorageKey(scope.Contract.Address(), hash) {
+		return nil, ErrOutOfGas
+	}
 	val := evm.StateDB.GetState(scope.Contract.Address(), hash)
 	loc.SetBytes(val.Bytes())
 	return nil, nil
@@ -501,7 +515,22 @@ func opSstore(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 		return nil, ErrWriteProtection
 	}
 	loc, val := scope.Stack.pop2()
-	evm.StateDB.SetState(scope.Contract.Address(), loc.Bytes32(), val.Bytes32())
+	addr := scope.Contract.Address()
+	// EIP-8279: storage key first-touch (32 B) and a 32 B value contribution
+	// whenever the write actually changes the value, metered at most once
+	// per slot. Because the first write to a slot always observes the
+	// transaction-start value, "value changed" is equivalent to "departs
+	// from original" under the once-per-slot rule; net-zero round trips
+	// (restore-to-original) refund neither execution gas nor metering.
+	if !evm.meterStorageKey(addr, common.Hash(loc.Bytes32())) {
+		return nil, ErrOutOfGas
+	}
+	if current := evm.StateDB.GetState(addr, loc.Bytes32()); val.Bytes32() != current {
+		if !evm.meterStorageValue(addr, common.Hash(loc.Bytes32())) {
+			return nil, ErrOutOfGas
+		}
+	}
+	evm.StateDB.SetState(addr, loc.Bytes32(), val.Bytes32())
 	return nil, nil
 }
 
@@ -740,6 +769,12 @@ func opCall(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 	// Pop other call parameters.
 	addr, value, inOffset, inSize, retOffset, retSize := stack.pop(), stack.pop(), stack.pop(), stack.pop(), stack.pop(), stack.pop()
 	toAddr := common.Address(addr.Bytes20())
+	// EIP-8279: account first-touch (20 B per distinct address); a
+	// nonzero-value call to a different account also meters the
+	// sender+recipient balance pair (64 B), per value-transfer event.
+	if !evm.meterAccount(toAddr) || (!value.IsZero() && scope.Contract.Address() != toAddr && !evm.meterBalancePair()) {
+		return nil, ErrOutOfGas
+	}
 	// Get the arguments from the memory.
 	args := scope.Memory.GetPtr(inOffset.Uint64(), inSize.Uint64())
 
@@ -786,6 +821,10 @@ func opCallCode(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 	// Pop other call parameters.
 	addr, value, inOffset, inSize, retOffset, retSize := stack.pop(), stack.pop(), stack.pop(), stack.pop(), stack.pop(), stack.pop()
 	toAddr := common.Address(addr.Bytes20())
+	// EIP-8279: account first-touch (20 B per distinct address).
+	if !evm.meterAccount(toAddr) {
+		return nil, ErrOutOfGas
+	}
 	// Get arguments from the memory.
 	args := scope.Memory.GetPtr(inOffset.Uint64(), inSize.Uint64())
 
@@ -822,7 +861,11 @@ func opDelegateCall(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 	// Pop other call parameters.
 	addr, inOffset, inSize, retOffset, retSize := stack.pop(), stack.pop(), stack.pop(), stack.pop(), stack.pop()
 	toAddr := common.Address(addr.Bytes20())
-	// Get arguments from the memory.
+	// EIP-8279: account first-touch (20 B per distinct address).
+	if !evm.meterAccount(toAddr) {
+		return nil, ErrOutOfGas
+	}
+	// Get the arguments from the memory.
 	args := scope.Memory.GetPtr(inOffset.Uint64(), inSize.Uint64())
 
 	// Regular gas for the forward was already pre-deducted by the dynamic
@@ -854,7 +897,11 @@ func opStaticCall(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 	// Pop other call parameters.
 	addr, inOffset, inSize, retOffset, retSize := stack.pop(), stack.pop(), stack.pop(), stack.pop(), stack.pop()
 	toAddr := common.Address(addr.Bytes20())
-	// Get arguments from the memory.
+	// EIP-8279: account first-touch (20 B per distinct address).
+	if !evm.meterAccount(toAddr) {
+		return nil, ErrOutOfGas
+	}
+	// Get the arguments from the memory.
 	args := scope.Memory.GetPtr(inOffset.Uint64(), inSize.Uint64())
 
 	// Regular gas for the forward was already pre-deducted by the dynamic
@@ -911,6 +958,12 @@ func opSelfdestruct(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
 		top         = scope.Stack.pop1()
 		beneficiary = common.Address(top.Bytes20())
 	)
+	// EIP-8279: beneficiary account first-touch (20 B); a nonzero-balance
+	// selfdestruct to a different account also meters the balance pair
+	// (originator + beneficiary, 64 B).
+	if !evm.meterAccount(beneficiary) || (!balance.IsZero() && this != beneficiary && !evm.meterBalancePair()) {
+		return nil, ErrOutOfGas
+	}
 	// The funds are burned immediately if the beneficiary is the caller itself,
 	// in this case, the beneficiary's balance is not increased.
 	if this != beneficiary {
@@ -942,6 +995,12 @@ func opSelfdestruct6780(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, erro
 		beneficiary = common.Address(top.Bytes20())
 		newContract = evm.StateDB.IsNewContract(this)
 	)
+	// EIP-8279: beneficiary account first-touch (20 B); a nonzero-balance
+	// selfdestruct to a different account also meters the balance pair
+	// (originator + beneficiary, 64 B).
+	if !evm.meterAccount(beneficiary) || (!balance.IsZero() && this != beneficiary && !evm.meterBalancePair()) {
+		return nil, ErrOutOfGas
+	}
 	// Contract is new and will actually be deleted.
 	if newContract {
 		if this != beneficiary { // Skip no-op transfer when self-destructing to self.

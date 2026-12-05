@@ -1,0 +1,158 @@
+Using 4 default peer(s) from peers.list
+Using 4 local sealer peer(s) as staticpeers/bootnodes (overrides peers.list)
+besu: cached download for linux-amd64 already verified (besu-latest.tar.gz)
+besu: prebuilt binary ready in /home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/bin/besu/Linux-x86_64 (downloaded for linux-amd64)
+  ethstats: Victus-besu-v26.7-develop-ddcf744-sync-172-25-222-172:xdc_openscan_stats_2026@stats.xdcindia.com:443
+Joining (besu) network=id 20118  bootnodes=enode://ec569f5d52cefee5c5405a0c5db720dc7061f3085e0682dd8321413430ddda6a177b85db75b0daf83d2e68760ba3f5beb4ba9e333e7d52072fba4d39b05a0451@127.0.0.1:30551,enode://4907f2398ba76dc76dceef9b25a408bcfaea31d2b95268259c167686beba0c481fa5d42dc08f146aa6687a86b2fe8a19fc13bbdb472c33229ddd7239cf270fb0@172.25.222.172:30303,enode://93789adc593fec9e5d6911da31a6906a7d88d41efd234cf1bf8e438600590f9854490260032d2055fb145a6727927df08dc55a48ef23f00dcb5ef1b777ec6c0a@172.25.222.172:30304,enode://a5c3546ffa4e60d2d37a1595a9d23c46ec0ab87894ddd5fb7bcbb707a54bd300d0857c4911e799e56e0d2053f46497150b34c46d590e90219bfc8635eb7e1f94@172.25.222.172:30305,enode://38cee374166e5b1c6768a78e5c61053a9eb0281ff17b0a13436d2c085e2ebd5749a090fd9d98c7123c7924716abf6a88a6066676d03b0fc148af098f1531c8a5@172.25.222.172:30306
+  datadir=nodes/besu-sync  identity=Victus-besu-v26.7-develop-ddcf744-sync-172-25-222-172  ip=172.25.222.172  ports p2p:31713 rpc:9945 ws:9946
+[2m2026-10-19 12:14:23.584+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32mStarting Besu
+[m[2m2026-10-19 12:14:23.755+0000[m[2m | [m[2mmain[m[2m | [m[33mWARN [m[2m | [m[2mBesu[m[2m | [m[33m--sync-min-peers is ignored in FULL sync-mode
+[m[2m2026-10-19 12:14:24.234+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32mRPC HTTP JSON-RPC config: JsonRpcConfiguration{enabled=true, port=9945, host=127.0.0.1, corsAllowedDomains=[], hostsAllowlist=[localhost, 127.0.0.1], rpcApis=[ETH, NET, WEB3, ADMIN, DEBUG, TXPOOL], authenticationEnabled=false, authenticationCredentialsFile=null, authenticationPublicKeyFile=null, tlsConfiguration=Optional.empty, httpTimeoutSec=30, maxActiveConnections=80, maxBatchSize=1024}
+[m[2m2026-10-19 12:14:24.236+0000[m[2m | [m[2mmain[m[2m | [m[33mWARN [m[2m | [m[2mBesu[m[2m | [m[33mForcing --bonsai-limit-trie-logs-enabled=false, since it cannot be enabled with --sync-mode=FULL and --data-storage-format=BONSAI.
+[m[2m2026-10-19 12:14:24.262+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32mConnecting to 5 static nodes.
+[m[2m2026-10-19 12:14:24.273+0000[m[2m | [m[2mmain[m[2m | [m[33mWARN [m[2m | [m[2mBesu[m[2m | [m[33mForcing price bump for transaction replacement to 0, since min-gas-price is set to 0
+[m[2m2026-10-19 12:14:24.274+0000[m[2m | [m[2mmain[m[2m | [m[33mWARN [m[2m | [m[2mBesu[m[2m | [m[33mForcing tx-pool-min-gas-price=0, since it cannot be greater than the value of min-gas-price
+[m[2m2026-10-19 12:14:24.298+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32mjemalloc library not found, memory usage may be reduced by installing it
+[m[2m2026-10-19 12:14:24.359+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32m
+####################################################################################################
+#                                                                                                  #
+# Besu version 26.7-develop-ddcf744                                                                #
+#                                                                                                  #
+# Configuration:                                                                                   #
+# Network: Custom genesis file                                                                     #
+# /home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/./genesis/genesis.                     #
+# json                                                                                             #
+# Network Id: 20118                                                                                #
+# Data storage: Bonsai                                                                             #
+# Sync mode: Full                                                                                  #
+# Sync min peers: 1                                                                                #
+# RPC HTTP APIs: ETH,NET,WEB3,ADMIN,DEBUG,TXPOOL                                                   #
+# RPC HTTP port: 9945                                                                              #
+# Using LAYERED transaction pool implementation                                                    #
+# Using STACKED worldstate update mode                                                             #
+# Opcode optimizations enabled                                                                     #
+# Parallel transaction processing enabled                                                          #
+# BAL pruning enabled (retained BALs: 113056)                                                      #
+#                                                                                                  #
+# Host:                                                                                            #
+# Java: openjdk-java-21                                                                            #
+# Maximum heap size: 2.92 GB                                                                       #
+# OS: linux-x86_64                                                                                 #
+# glibc: 2.43                                                                                      #
+# Total memory: 11.68 GB                                                                           #
+# CPU cores: 6                                                                                     #
+#                                                                                                  #
+# Plugin Registration Summary:                                                                     #
+# No plugins have been registered.                                                                 #
+# TOTAL = 0 of 0 plugins successfully registered.                                                  #
+#                                                                                                  #
+####################################################################################################
+[m[2m2026-10-19 12:14:24.359+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32mSecurity Module: localfile
+[m[2m2026-10-19 12:14:24.360+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mVersionMetadata[m[2m | [m[32mLookup version metadata file in data directory: /home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/besu-sync
+[m[2m2026-10-19 12:14:24.385+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mVersionMetadata[m[2m | [m[32mExisting version data detected. Besu version 26.7-develop-ddcf744
+[m[2m2026-10-19 12:14:24.410+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32mUsing the native implementation of alt bn128
+[m[2m2026-10-19 12:14:24.411+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32mUsing the Java implementation of modexp
+[m[2m2026-10-19 12:14:24.425+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32mUsing the native implementation of the signature algorithm
+[m[2m2026-10-19 12:14:24.427+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32mUsing the native implementation of the blake2bf algorithm
+[m[2m2026-10-19 12:14:24.521+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesu[m[2m | [m[32mUsing the native BoringSSL implementation of p256verify
+[m[2m2026-10-19 12:14:24.577+0000[m[2m | [m[2mmain[m[2m | [m[33mWARN [m[2m | [m[2mBesu[m[2m | [m[33mForcing price bump for transaction replacement to 0, since min-gas-price is set to 0
+[m[2m2026-10-19 12:14:24.577+0000[m[2m | [m[2mmain[m[2m | [m[33mWARN [m[2m | [m[2mBesu[m[2m | [m[33mForcing tx-pool-min-gas-price=0, since it cannot be greater than the value of min-gas-price
+[m[2m2026-10-19 12:14:24.579+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mKeyPairUtil[m[2m | [m[32mAttempting to load public key from /home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/besu-sync/key
+[m[2m2026-10-19 12:14:24.590+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mKeyPairUtil[m[2m | [m[32mLoaded public key 0x739d0b4a871a103498415e9cf6bc20338af0e5a4bd83f02b3bc3f05b4d62d2a28994a3b302f5892df9ef5a7c86476657b27ef20facbaf2d6871ec4a06929dfa3 from /home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/besu-sync/key
+[m[2m2026-10-19 12:14:24.596+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mXdposBesuControllerBuilder[m[2m | [m[32mXDPoS single-peer sync: overriding downloaderParallelism=1 (was 8), downloaderBodiesRequestSize=8 (was 128), downloaderChainSegmentSize=10 (was 200)
+[m[2m2026-10-19 12:14:24.702+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mProtocolScheduleBuilder[m[2m | [m[32mProtocol schedule created with milestones: [Berlin:0, Berlin:901, London:76321000, London:98800200]
+[m[2m2026-10-19 12:14:24.704+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mDatabaseMetadata[m[2m | [m[32mLookup database metadata file in data directory: /home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/besu-sync
+[m[2m2026-10-19 12:14:24.723+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mRocksDBKeyValueStorageFactory[m[2m | [m[32mExisting database at /home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/nodes/besu-sync. Metadata versionedStorageFormat=BaseVersionedStorageFormat{format=BONSAI, version=3}. Processing WAL...
+[m[2m2026-10-19 12:14:24.984+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mFlatDbStrategyProvider[m[2m | [m[32mFlat db mode found FULL
+[m[2m2026-10-19 12:14:24.988+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mFlatDbStrategyProvider[m[2m | [m[32mDB mode with code stored using code hash enabled = true
+[m[2m2026-10-19 12:14:25.006+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mFlatDbStrategyProvider[m[2m | [m[32mFlat db mode found FULL
+[m[2m2026-10-19 12:14:25.007+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mFlatDbStrategyProvider[m[2m | [m[32mDB mode with code stored using code hash enabled = true
+[m[2m2026-10-19 12:14:25.105+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesuControllerBuilder[m[2m | [m[32mAdding ChainDataPruner to observe block added events
+[m[2m2026-10-19 12:14:25.107+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesuControllerBuilder[m[2m | [m[32mBAL pruning enabled | BALs retained: 113056 | Frequency: 256
+[m[2m2026-10-19 12:14:25.123+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mTransactionPoolFactory[m[2m | [m[32mEnabling transaction pool
+[m[2m2026-10-19 12:14:25.138+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mBesuControllerBuilder[m[2m | [m[32mTTD difficulty is not present, creating initial sync phase for PoW
+[m[2m2026-10-19 12:14:25.151+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mXdposBesuControllerBuilder[m[2m | [m[32mXDPoS validator mode disabled (flag=false, mining=false, chainId=20118) — using NoopMiningCoordinator
+[m[2m2026-10-19 12:14:25.155+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mRunnerBuilder[m[2m | [m[32mResolved 5 bootnodes.
+[m[2m2026-10-19 12:14:25.164+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mRunnerBuilder[m[2m | [m[32mDetecting NAT service.
+[m[2m2026-10-19 12:14:25.278+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mRunner[m[2m | [m[32mStarting external services ... 
+[m[2m2026-10-19 12:14:25.279+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mJsonRpcHttpService[m[2m | [m[32mStarting JSON-RPC service on 127.0.0.1:9945
+[m[2m2026-10-19 12:14:25.365+0000[m[2m | [m[2mvert.x-eventloop-thread-1[m[2m | [m[32mINFO [m[2m | [m[2mJsonRpcHttpService[m[2m | [m[32mJSON-RPC service started and listening on 127.0.0.1:9945
+[m[2m2026-10-19 12:14:25.381+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mRunner[m[2m | [m[32mStarting Ethereum main loop ... 
+[m[2m2026-10-19 12:14:25.381+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mNatService[m[2m | [m[32mNo NAT environment detected so no service could be started
+[m[2m2026-10-19 12:14:25.381+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mNetworkRunner[m[2m | [m[32mStarting Network.
+[m[2m2026-10-19 12:14:25.413+0000[m[2m | [m[2mnioEventLoopGroup-2-1[m[2m | [m[32mINFO [m[2m | [m[2mRlpxAgent[m[2m | [m[32mP2P RLPx agent started and listening on /[0:0:0:0:0:0:0:0]:31713.
+[m[2m2026-10-19 12:14:25.413+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mPeerDiscoveryAgentV4[m[2m | [m[32mStarting peer discovery agent on host=0.0.0.0, port=31713. IPv6 available.
+[m[2m2026-10-19 12:14:25.429+0000[m[2m | [m[2mvert.x-eventloop-thread-1[m[2m | [m[32mINFO [m[2m | [m[2mVertxPeerDiscoveryAgent[m[2m | [m[32mStarted peer discovery agent successfully, on effective host=0:0:0:0:0:0:0:0 and port=31713
+[m[2m2026-10-19 12:14:25.474+0000[m[2m | [m[2mvert.x-eventloop-thread-1[m[2m | [m[32mINFO [m[2m | [m[2mNodeRecordManager[m[2m | [m[32mWriting node record to disk. NodeRecord{seq=5, publicKey=0x03739d0b4a871a103498415e9cf6bc20338af0e5a4bd83f02b3bc3f05b4d62d2a2, udpAddress=Optional[/172.25.222.172:31713], tcpAddress=Optional[/172.25.222.172:31713], quicAddress=Optional.empty, udp6Address=Optional.empty, tcp6Address=Optional.empty, quic6Address=Optional.empty, asBase64=-Ju4QH2ObxCbnP-HHoOoqeZgC7Tb1GFJmDc-DAzeMTrKgoMcUoKGTEmmGY5a6kgJy1MllTTlcdW_GnK2Kdh679xPhMcFg2V0aMvKhHIsrniEBIyQ6IJpZIJ2NIJpcISsGd6siXNlY3AyNTZrMaEDc50LSocaEDSYQV6c9rwgM4rw5aS9g_ArO8PwW01i0qKDdGNwgnvhg3VkcIJ74Q, nodeId=0xeae1164aa22cdbbcc559602e0e8c2c9dc73cbd1ad3c971dbd80fa1c115747d2c, customFields={tcp=31713, udp=31713, eth=[[0x722cae78, 0x048c90e8]], id=V4, ip=0xac19deac, secp256k1=0x03739d0b4a871a103498415e9cf6bc20338af0e5a4bd83f02b3bc3f05b4d62d2a2}}
+[m[2m2026-10-19 12:14:25.495+0000[m[2m | [m[2mvert.x-eventloop-thread-1[m[2m | [m[32mINFO [m[2m | [m[2mPeerDiscoveryAgentV4[m[2m | [m[32mP2P peer discovery agent started and listening on /[0:0:0:0:0:0:0:0]:31713
+[m[2m2026-10-19 12:14:25.496+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mDefaultP2PNetwork[m[2m | [m[32mEnode URL enode://739d0b4a871a103498415e9cf6bc20338af0e5a4bd83f02b3bc3f05b4d62d2a28994a3b302f5892df9ef5a7c86476657b27ef20facbaf2d6871ec4a06929dfa3@172.25.222.172:31713
+[m[2m2026-10-19 12:14:25.498+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mDefaultP2PNetwork[m[2m | [m[32mENR URL enr:-Ju4QH2ObxCbnP-HHoOoqeZgC7Tb1GFJmDc-DAzeMTrKgoMcUoKGTEmmGY5a6kgJy1MllTTlcdW_GnK2Kdh679xPhMcFg2V0aMvKhHIsrniEBIyQ6IJpZIJ2NIJpcISsGd6siXNlY3AyNTZrMaEDc50LSocaEDSYQV6c9rwgM4rw5aS9g_ArO8PwW01i0qKDdGNwgnvhg3VkcIJ74Q
+[m[2m2026-10-19 12:14:25.499+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mDefaultP2PNetwork[m[2m | [m[32mNode address 0x0e8c2c9dc73cbd1ad3c971dbd80fa1c115747d2c
+[m[2m2026-10-19 12:14:25.532+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mNetworkRunner[m[2m | [m[32mSupported capabilities: [eth/100], [snap/1], [xdpos2/100]
+[m[2m2026-10-19 12:14:25.532+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mDefaultSynchronizer[m[2m | [m[32mStarting synchronizer.
+[m[2m2026-10-19 12:14:25.534+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mTransactionPoolFactory[m[2m | [m[32mEnabling transaction handling following initial sync
+[m[2m2026-10-19 12:14:25.539+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mFullSyncDownloader[m[2m | [m[32mStarting full sync.
+[m[2m2026-10-19 12:14:25.541+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mFullSyncTargetManager[m[2m | [m[32mUnable to find sync target. Waiting for 1 peers minimum. Currently checking 0 peers for usefulness
+[m[2m2026-10-19 12:14:25.548+0000[m[2m | [m[2mmain[m[2m | [m[32mINFO [m[2m | [m[2mRunner[m[2m | [m[32mEthereum main loop is up.
+[m[2m2026-10-19 12:14:26.579+0000[m[2m | [m[2mvert.x-eventloop-thread-1[m[2m | [m[32mINFO [m[2m | [m[2mEthStatsService[m[2m | [m[32mConnected to ethstats server
+[m[2m2026-10-19 13:23:58.670+0000[m[2m | [m[2mvert.x-eventloop-thread-1[m[2m | [m[32mINFO [m[2m | [m[2mEthStatsService[m[2m | [m[32mAttempting to reconnect to ethstats server in approximately 10 seconds.
+[m[2m2026-10-19 23:24:02.314+0000[m[2m | [m[2mvert.x-eventloop-thread-3[m[2m | [m[32mINFO [m[2m | [m[2mEthStatsService[m[2m | [m[32mConnected to ethstats server
+[m[2m2026-10-20 05:18:26.268+0000[m[2m | [m[2mvert.x-eventloop-thread-3[m[2m | [m[32mINFO [m[2m | [m[2mEthStatsService[m[2m | [m[32mAttempting to reconnect to ethstats server in approximately 10 seconds.
+[m[2m2026-10-20 05:18:37.632+0000[m[2m | [m[2mvert.x-eventloop-thread-3[m[2m | [m[32mINFO [m[2m | [m[2mEthStatsService[m[2m | [m[32mConnected to ethstats server
+[m[2m2026-10-20 05:19:48.792+0000[m[2m | [m[2mvert.x-eventloop-thread-3[m[2m | [m[32mINFO [m[2m | [m[2mEthStatsService[m[2m | [m[32mAttempting to reconnect to ethstats server in approximately 10 seconds.
+[m[2m2026-10-20 05:19:59.616+0000[m[2m | [m[2mvert.x-eventloop-thread-3[m[2m | [m[32mINFO [m[2m | [m[2mEthStatsService[m[2m | [m[32mConnected to ethstats server
+[m[2m2026-10-20 06:18:00.916+0000[m[2m | [m[2mEthScheduler-Workers-0[m[2m | [m[32mINFO [m[2m | [m[2mPersistBlockTask[m[2m | [m[32mImported empty block #100,867 / 0 tx / 0 om / 0 (0.0%) gas / (0x5dfc2f2147a0697788080c28a4082efd32fdef9d379e47d6ac2da5646c57d0bb) in 0.000s. Peers: 4
+[mShutdown 790143
+[2m2026-10-20 06:32:43.329+0000[m[2m | [m[2mBesuCommand-Shutdown-Hook[m[2m | [m[32mINFO [m[2m | [m[2mDefaultSynchronizer[m[2m | [m[32mStopping synchronizer
+[m[2m2026-10-20 06:32:43.341+0000[m[2m | [m[2mBesuCommand-Shutdown-Hook[m[2m | [m[32mINFO [m[2m | [m[2mNetworkRunner[m[2m | [m[32mStopping Network.
+[m[2m2026-10-20 06:32:43.394+0000[m[2m | [m[2mBesuCommand-Shutdown-Hook[m[2m | [m[32mINFO [m[2m | [m[2mEthProtocolManager[m[2m | [m[32mStopping eth Subprotocol.
+[m[2m2026-10-20 06:32:43.395+0000[m[2m | [m[2mBesuCommand-Shutdown-Hook[m[2m | [m[32mINFO [m[2m | [m[2mEthProtocolManager[m[2m | [m[32meth Subprotocol stopped.
+[m[2m2026-10-20 06:32:43.396+0000[m[2m | [m[2mBesuCommand-Shutdown-Hook[m[2m | [m[32mINFO [m[2m | [m[2mNetworkRunner[m[2m | [m[32mNetwork stopped.
+[m[2m2026-10-20 06:32:43.396+0000[m[2m | [m[2mBesuCommand-Shutdown-Hook[m[2m | [m[32mINFO [m[2m | [m[2mNatService[m[2m | [m[32mNo NAT environment detected so no service could be stopped
+[m[2m2026-10-20 06:32:43.471+0000[m[2m | [m[2mvert.x-eventloop-thread-3[m[2m | [m[32mINFO [m[2m | [m[2mEthStatsService[m[2m | [m[32mAttempting to reconnect to ethstats server in approximately 10 seconds.
+[m[2m2026-10-20 06:32:43.472+0000[m[2m | [m[2mvert.x-eventloop-thread-3[m[2m | [m[1;31mERROR[m[2m | [m[2mContextImpl[m[2m | [m[1;31mUnhandled exception
+java.util.concurrent.RejectedExecutionException: Task java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask@1e5dcc3f[Not completed, task = java.util.concurrent.Executors$RunnableAdapter@4f38b527[Wrapped task = org.hyperledger.besu.ethereum.eth.manager.EthScheduler$$Lambda/0x00007ae68b765f40@6dc5a9f1]] rejected from java.util.concurrent.ScheduledThreadPoolExecutor@67e6eb52[Terminated, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 3604]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$AbortPolicy.rejectedExecution(ThreadPoolExecutor.java:2081)
+	at org.hyperledger.besu.ethereum.eth.manager.MonitoredExecutors$CountingAbortPolicy.rejectedExecution(MonitoredExecutors.java:174)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.reject(ThreadPoolExecutor.java:841)
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor.delayedExecute(ScheduledThreadPoolExecutor.java:340)
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor.schedule(ScheduledThreadPoolExecutor.java:562)
+	at org.hyperledger.besu.ethereum.eth.manager.EthScheduler.scheduleFutureTask(EthScheduler.java:185)
+	at org.hyperledger.besu.ethstats.EthStatsService.retryConnect(EthStatsService.java:276)
+	at org.hyperledger.besu.ethstats.EthStatsService.lambda$start$1(EthStatsService.java:201)
+	at io.vertx.core.impl.ContextInternal.dispatch(ContextInternal.java:270)
+	at io.vertx.core.http.impl.WebSocketImplBase.handleClose(WebSocketImplBase.java:547)
+	at io.vertx.core.http.impl.WebSocketImpl.handleClose(WebSocketImpl.java:77)
+	at io.vertx.core.http.impl.WebSocketImplBase.handleCloseFrame(WebSocketImplBase.java:513)
+	at io.vertx.core.http.impl.WebSocketImplBase.handleFrame(WebSocketImplBase.java:497)
+	at io.vertx.core.impl.ContextImpl.execute(ContextImpl.java:327)
+	at io.vertx.core.impl.ContextImpl.execute(ContextImpl.java:307)
+	at io.vertx.core.http.impl.Http1xConnectionBase.handleWsFrame(Http1xConnectionBase.java:66)
+	at io.vertx.core.http.impl.Http1xClientConnection.handleMessage(Http1xClientConnection.java:827)
+	at io.vertx.core.net.impl.ConnectionBase.read(ConnectionBase.java:159)
+	at io.vertx.core.net.impl.VertxHandler.channelRead(VertxHandler.java:153)
+	at io.netty.channel.AbstractChannelHandlerContext.fireChannelRead(AbstractChannelHandlerContext.java:355)
+	at io.netty.handler.codec.ByteToMessageDecoder.fireChannelRead(ByteToMessageDecoder.java:361)
+	at io.netty.handler.codec.ByteToMessageDecoder.channelRead(ByteToMessageDecoder.java:325)
+	at io.netty.channel.AbstractChannelHandlerContext.fireChannelRead(AbstractChannelHandlerContext.java:357)
+	at io.netty.handler.ssl.SslHandler.unwrap(SslHandler.java:1535)
+	at io.netty.handler.ssl.SslHandler.decodeJdkCompatible(SslHandler.java:1393)
+	at io.netty.handler.ssl.SslHandler.decode(SslHandler.java:1444)
+	at io.netty.handler.codec.ByteToMessageDecoder.decodeRemovalReentryProtection(ByteToMessageDecoder.java:545)
+	at io.netty.handler.codec.ByteToMessageDecoder.callDecode(ByteToMessageDecoder.java:484)
+	at io.netty.handler.codec.ByteToMessageDecoder.channelRead(ByteToMessageDecoder.java:296)
+	at io.netty.channel.AbstractChannelHandlerContext.fireChannelRead(AbstractChannelHandlerContext.java:357)
+	at io.netty.channel.DefaultChannelPipeline$HeadContext.channelRead(DefaultChannelPipeline.java:1429)
+	at io.netty.channel.DefaultChannelPipeline.fireChannelRead(DefaultChannelPipeline.java:918)
+	at io.netty.channel.epoll.AbstractEpollStreamChannel$EpollStreamUnsafe.epollInReady(AbstractEpollStreamChannel.java:804)
+	at io.netty.channel.epoll.AbstractEpollChannel$AbstractEpollUnsafe.handle(AbstractEpollChannel.java:482)
+	at io.netty.channel.epoll.EpollIoHandler$DefaultEpollIoRegistration.handle(EpollIoHandler.java:317)
+	at io.netty.channel.epoll.EpollIoHandler.processReady(EpollIoHandler.java:515)
+	at io.netty.channel.epoll.EpollIoHandler.run(EpollIoHandler.java:460)
+	at io.netty.channel.SingleThreadIoEventLoop.runIo(SingleThreadIoEventLoop.java:225)
+	at io.netty.channel.SingleThreadIoEventLoop.run(SingleThreadIoEventLoop.java:196)
+	at io.netty.util.concurrent.SingleThreadEventExecutor$5.run(SingleThreadEventExecutor.java:1195)
+	at io.netty.util.internal.ThreadExecutorMap$2.run(ThreadExecutorMap.java:74)
+	at io.netty.util.concurrent.FastThreadLocalRunnable.run(FastThreadLocalRunnable.java:30)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+[m

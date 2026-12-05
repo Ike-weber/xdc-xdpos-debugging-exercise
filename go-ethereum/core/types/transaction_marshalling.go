@@ -19,6 +19,7 @@ package types
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -44,10 +45,15 @@ type txJSON struct {
 	AccessList           *AccessList            `json:"accessList,omitempty"`
 	BlobVersionedHashes  []common.Hash          `json:"blobVersionedHashes,omitempty"`
 	AuthorizationList    []SetCodeAuthorization `json:"authorizationList,omitempty"`
-	V                    *hexutil.Big           `json:"v"`
-	R                    *hexutil.Big           `json:"r"`
-	S                    *hexutil.Big           `json:"s"`
-	YParity              *hexutil.Uint64        `json:"yParity,omitempty"`
+
+	// EIP-8141 frame transaction fields.
+	Sender     *common.Address  `json:"sender,omitempty"`
+	Frames     []Frame          `json:"frames,omitempty"`
+	Signatures []FrameSignature `json:"signatures,omitempty"`
+	V          *hexutil.Big     `json:"v"`
+	R          *hexutil.Big     `json:"r"`
+	S          *hexutil.Big     `json:"s"`
+	YParity    *hexutil.Uint64  `json:"yParity,omitempty"`
 
 	// Blob transaction sidecar encoding:
 	Blobs       []kzg4844.Blob       `json:"blobs,omitempty"`
@@ -170,6 +176,21 @@ func (tx *Transaction) MarshalJSON() ([]byte, error) {
 		enc.S = (*hexutil.Big)(itx.S.ToBig())
 		yparity := itx.V.Uint64()
 		enc.YParity = (*hexutil.Uint64)(&yparity)
+	case *FrameTx:
+		enc.ChainID = (*hexutil.Big)(itx.ChainID.ToBig())
+		enc.Nonce = (*hexutil.Uint64)(&itx.Nonce)
+		enc.Sender = &itx.Sender
+		gas := tx.Gas()
+		enc.Gas = (*hexutil.Uint64)(&gas)
+		enc.MaxFeePerGas = (*hexutil.Big)(itx.Fees.GasFeeCap.ToBig())
+		enc.MaxPriorityFeePerGas = (*hexutil.Big)(itx.Fees.GasTipCap.ToBig())
+		if itx.Fees.BlobFeeCap != nil {
+			enc.MaxFeePerBlobGas = (*hexutil.Big)(itx.Fees.BlobFeeCap.ToBig())
+		}
+		enc.Value = (*hexutil.Big)(itx.value())
+		enc.BlobVersionedHashes = itx.BlobHashes
+		enc.Frames = itx.Frames
+		enc.Signatures = itx.Signatures
 	}
 	return json.Marshal(&enc)
 }
@@ -508,6 +529,70 @@ func (tx *Transaction) UnmarshalJSON(input []byte) error {
 			if err := sanityCheckSignature(vbig, itx.R.ToBig(), itx.S.ToBig(), false); err != nil {
 				return err
 			}
+		}
+
+	case FrameTxType:
+		var itx FrameTx
+		inner = &itx
+		if dec.ChainID == nil {
+			return errors.New("missing required field 'chainId' in transaction")
+		}
+		var overflow bool
+		itx.ChainID, overflow = uint256.FromBig(dec.ChainID.ToInt())
+		if overflow {
+			return errors.New("'chainId' value overflows uint256")
+		}
+		if dec.Nonce == nil {
+			return errors.New("missing required field 'nonce' in transaction")
+		}
+		itx.Nonce = uint64(*dec.Nonce)
+		if dec.Sender == nil {
+			return errors.New("missing required field 'sender' in transaction")
+		}
+		itx.Sender = *dec.Sender
+		if dec.MaxPriorityFeePerGas == nil {
+			return errors.New("missing required field 'maxPriorityFeePerGas' for txdata")
+		}
+		itx.Fees.GasTipCap, overflow = uint256.FromBig((*big.Int)(dec.MaxPriorityFeePerGas))
+		if overflow {
+			return errors.New("'maxPriorityFeePerGas' value overflows uint256")
+		}
+		if dec.MaxFeePerGas == nil {
+			return errors.New("missing required field 'maxFeePerGas' for txdata")
+		}
+		itx.Fees.GasFeeCap, overflow = uint256.FromBig((*big.Int)(dec.MaxFeePerGas))
+		if overflow {
+			return errors.New("'maxFeePerGas' value overflows uint256")
+		}
+		if dec.MaxFeePerBlobGas != nil {
+			itx.Fees.BlobFeeCap, overflow = uint256.FromBig((*big.Int)(dec.MaxFeePerBlobGas))
+			if overflow {
+				return errors.New("'maxFeePerBlobGas' value overflows uint256")
+			}
+		}
+		if dec.Frames == nil {
+			return errors.New("missing required field 'frames' in transaction")
+		}
+		if len(dec.Frames) == 0 {
+			return errors.New("'frames' must contain at least one frame")
+		}
+		if len(dec.Frames) > FrameMaxFrames {
+			return fmt.Errorf("too many frames in transaction (have=%d, max=%d)", len(dec.Frames), FrameMaxFrames)
+		}
+		itx.Frames = dec.Frames
+		// The signatures field is optional; an absent list decodes to an
+		// empty one. An empty list is not statically forbidden (DEFAULT-mode
+		// frames need no protocol-validated signatures).
+		itx.Signatures = dec.Signatures
+		if dec.BlobVersionedHashes != nil {
+			itx.BlobHashes = dec.BlobVersionedHashes
+		}
+
+		// Enforce the statically-checkable EIP-8141 payload rules here so
+		// that malformed transactions are rejected at the RPC boundary
+		// rather than later in the pool or block processing.
+		if err := itx.validateStatic(); err != nil {
+			return err
 		}
 
 	default:

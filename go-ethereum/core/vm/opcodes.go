@@ -213,6 +213,21 @@ const (
 	LOG4
 )
 
+// 0xaa - EIP-8141 frame transactions.
+const (
+	APPROVE OpCode = 0xaa
+)
+
+// 0xb0 range - EIP-8141 frame introspection.
+const (
+	TXPARAM OpCode = 0xb0 + iota
+	FRAMEDATALOAD
+	FRAMEDATACOPY
+	FRAMEPARAM
+	SIGPARAM
+	SIGDATACOPY
+)
+
 // 0xd0 range - eof operations.
 const (
 	DATALOAD  OpCode = 0xd0
@@ -251,6 +266,7 @@ const (
 
 	STATICCALL    OpCode = 0xfa
 	EXTSTATICCALL OpCode = 0xfb
+	PAY           OpCode = 0xfc
 	REVERT        OpCode = 0xfd
 	INVALID       OpCode = 0xfe
 	SELFDESTRUCT  OpCode = 0xff
@@ -418,6 +434,17 @@ var opCodeToString = [256]string{
 	LOG3: "LOG3",
 	LOG4: "LOG4",
 
+	// 0xaa - EIP-8141 frame transactions.
+	APPROVE: "APPROVE",
+
+	// 0xb0 range - EIP-8141 frame introspection.
+	TXPARAM:       "TXPARAM",
+	FRAMEDATALOAD: "FRAMEDATALOAD",
+	FRAMEDATACOPY: "FRAMEDATACOPY",
+	FRAMEPARAM:    "FRAMEPARAM",
+	SIGPARAM:      "SIGPARAM",
+	SIGDATACOPY:   "SIGDATACOPY",
+
 	// 0xd range - eof ops.
 	DATALOAD:  "DATALOAD",
 	DATALOADN: "DATALOADN",
@@ -451,6 +478,7 @@ var opCodeToString = [256]string{
 
 	STATICCALL:    "STATICCALL",
 	EXTSTATICCALL: "EXTSTATICCALL",
+	PAY:           "PAY",
 	REVERT:        "REVERT",
 	INVALID:       "INVALID",
 	SELFDESTRUCT:  "SELFDESTRUCT",
@@ -607,6 +635,13 @@ var stringToOp = map[string]OpCode{
 	"LOG2":            LOG2,
 	"LOG3":            LOG3,
 	"LOG4":            LOG4,
+	"APPROVE":         APPROVE,
+	"TXPARAM":         TXPARAM,
+	"FRAMEDATALOAD":   FRAMEDATALOAD,
+	"FRAMEDATACOPY":   FRAMEDATACOPY,
+	"FRAMEPARAM":      FRAMEPARAM,
+	"SIGPARAM":        SIGPARAM,
+	"SIGDATACOPY":     SIGDATACOPY,
 	"DATALOAD":        DATALOAD,
 	"DATALOADN":       DATALOADN,
 	"DATASIZE":        DATASIZE,
@@ -628,6 +663,7 @@ var stringToOp = map[string]OpCode{
 	"EXTCALL":         EXTCALL,
 	"EXTDELEGATECALL": EXTDELEGATECALL,
 	"EXTSTATICCALL":   EXTSTATICCALL,
+	"PAY":             PAY,
 	"CALL":            CALL,
 	"RETURN":          RETURN,
 	"CALLCODE":        CALLCODE,

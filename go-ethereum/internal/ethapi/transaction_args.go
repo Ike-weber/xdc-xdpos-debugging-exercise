@@ -70,6 +70,11 @@ type TransactionArgs struct {
 
 	// For SetCodeTxType
 	AuthorizationList []types.SetCodeAuthorization `json:"authorizationList"`
+
+	// For FrameTxType (EIP-8141)
+	Sender     *common.Address        `json:"sender,omitempty"`
+	Frames     []types.Frame          `json:"frames,omitempty"`
+	Signatures []types.FrameSignature `json:"signatures,omitempty"`
 }
 
 // from retrieves the transaction sender address.
@@ -130,16 +135,45 @@ func (args *TransactionArgs) setDefaults(ctx context.Context, b Backend, config 
 		return fmt.Errorf("too many blobs in transaction (have=%d, max=%d)", len(args.BlobHashes), params.BlobTxMaxBlobs)
 	}
 
+	// FrameTx fields (EIP-8141). Frame transactions use the EIP-1559 fee
+	// mechanism, so a gasPrice is incompatible, and the frame payload must
+	// satisfy the statically-checkable specification rules.
+	if args.Frames != nil {
+		if args.GasPrice != nil {
+			return errors.New("both gasPrice and frames specified")
+		}
+		if len(args.Frames) == 0 {
+			return errors.New("need at least 1 frame for a frame transaction")
+		}
+		if args.Sender == nil {
+			return errors.New(`missing "sender" in frame transaction`)
+		}
+		probe := &types.FrameTx{
+			Sender:     *args.Sender,
+			Frames:     args.Frames,
+			Signatures: args.Signatures,
+			BlobHashes: args.BlobHashes,
+		}
+		if args.BlobFeeCap != nil {
+			probe.Fees.BlobFeeCap = uint256.MustFromBig(args.BlobFeeCap.ToInt())
+		}
+		if err := probe.ValidateStatic(); err != nil {
+			return fmt.Errorf("invalid frame transaction: %v", err)
+		}
+	}
+
 	// create check
 	if args.To == nil {
 		if args.BlobHashes != nil {
 			return errors.New(`missing "to" in blob transaction`)
 		}
-		if len(args.data()) == 0 {
-			return errors.New(`contract creation without any data provided`)
-		}
-		if len(args.AuthorizationList) > 0 {
-			return errors.New(`authorizationList provided for contract creation, but "to" field is missing`)
+		if args.Frames == nil {
+			if len(args.data()) == 0 {
+				return errors.New(`contract creation without any data provided`)
+			}
+			if len(args.AuthorizationList) > 0 {
+				return errors.New(`authorizationList provided for contract creation, but "to" field is missing`)
+			}
 		}
 	}
 
@@ -399,6 +433,11 @@ func (args *TransactionArgs) setBlobTxSidecar(ctx context.Context, config sideca
 // CallDefaults sanitizes the transaction arguments, often filling in zero values,
 // for the purpose of eth_call class of RPC methods.
 func (args *TransactionArgs) CallDefaults(globalGasCap uint64, baseFee *big.Int, chainID *big.Int) error {
+	// Frame transactions (EIP-8141) cannot be represented as a plain
+	// message call; their semantics require the frame execution engine.
+	if args.Frames != nil {
+		return errors.New("frame transactions are not supported for calls")
+	}
 	// Reject invalid combinations of pre- and post-1559 fee styles
 	if args.GasPrice != nil && (args.MaxFeePerGas != nil || args.MaxPriorityFeePerGas != nil) {
 		return errors.New("both gasPrice and (maxFeePerGas or maxPriorityFeePerGas) specified")
@@ -512,6 +551,8 @@ func (args *TransactionArgs) ToMessage(baseFee *big.Int, skipNonceCheck bool) *c
 func (args *TransactionArgs) ToTransaction(defaultType int) *types.Transaction {
 	usedType := types.LegacyTxType
 	switch {
+	case args.Frames != nil || defaultType == types.FrameTxType:
+		usedType = types.FrameTxType
 	case args.AuthorizationList != nil || defaultType == types.SetCodeTxType:
 		usedType = types.SetCodeTxType
 	case args.BlobHashes != nil || defaultType == types.BlobTxType:
@@ -527,6 +568,25 @@ func (args *TransactionArgs) ToTransaction(defaultType int) *types.Transaction {
 	}
 	var data types.TxData
 	switch usedType {
+	case types.FrameTxType:
+		var blobFeeCap *uint256.Int
+		if args.BlobFeeCap != nil {
+			blobFeeCap = uint256.MustFromBig(args.BlobFeeCap.ToInt())
+		}
+		data = &types.FrameTx{
+			ChainID:    uint256.MustFromBig(args.ChainID.ToInt()),
+			Nonce:      uint64(*args.Nonce),
+			Sender:     *args.Sender,
+			Frames:     args.Frames,
+			Signatures: args.Signatures,
+			Fees: types.FrameFees{
+				GasTipCap:  uint256.MustFromBig(args.MaxPriorityFeePerGas.ToInt()),
+				GasFeeCap:  uint256.MustFromBig(args.MaxFeePerGas.ToInt()),
+				BlobFeeCap: blobFeeCap,
+			},
+			BlobHashes: args.BlobHashes,
+		}
+
 	case types.SetCodeTxType:
 		al := types.AccessList{}
 		if args.AccessList != nil {

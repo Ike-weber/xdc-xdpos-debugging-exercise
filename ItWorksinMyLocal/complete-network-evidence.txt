@@ -1,0 +1,76 @@
+==========================================
+XDC MIXED-CLIENT NETWORK VERIFICATION
+==========================================
+
+===== NETWORK STATUS =====
+(topology: ./nodes/.topology)
+Reporting: BASE_RPC_PORT=8544 ALL_RPC_BASE=8744 ALL_PORT_STRIDE=10 NUM_NODES=4 machine=Victus chainId=20118
+
+=== Local Network Nodes (run.sh / setup.sh) ===
+NAME                 PORT      BLOCK  PEERS SYNCING    CHAINID      STATUS    
+local-oldxdc-1       8545       1655      4 false      20118        RUNNING   
+local-oldxdc-2       8546       1656      4 false      20118        RUNNING   
+local-oldxdc-3       8547       1656      4 false      20118        RUNNING   
+local-oldxdc-4       8548       1656      4 false      20118        RUNNING   
+local-node-5         8549       1656      4 false      20118        RUNNING   
+
+=== Join Clients (join.sh) ===
+NAME                 PORT      BLOCK  PEERS SYNCING    CHAINID      STATUS    
+join-oldxdc          9645          0      ? ?          ?            DOWN      
+join-geth            9745          0      ? ?          ?            DOWN      
+join-erigon          9845          0      ? ?          ?            DOWN      
+join-besu            9945          0      ? ?          ?            DOWN      
+join-nethermind     10045          0      ? ?          ?            DOWN      
+join-reth           10145          0      ? ?          ?            DOWN      
+join-xone           10245          0      ? ?          ?            DOWN      
+join-geth4          10345          0      ? ?          ?            DOWN      
+
+=== Summary ===
+  Local chainId:    20118
+  Network tip:      1656
+
+Legend:
+  RUNNING   = At/near tip, not actively syncing
+  SYNCING   = Catching up to network tip
+  STUCK     = RPC up but block 0 or no peers
+  DOWN      = RPC not responding
+  WRONG_NET = Connected to wrong chainId
+
+===== GENESIS BLOCK =====
+--- PORT 8545 ---
+Genesis: 0x5b8ffa85e0608e35576fd82b246d2e75ab4c5b9aa11a1a617d23d6fd4082fe6b
+--- PORT 8546 ---
+Genesis: 0x5b8ffa85e0608e35576fd82b246d2e75ab4c5b9aa11a1a617d23d6fd4082fe6b
+--- PORT 8547 ---
+Genesis: 0x5b8ffa85e0608e35576fd82b246d2e75ab4c5b9aa11a1a617d23d6fd4082fe6b
+--- PORT 8548 ---
+Genesis: 0x5b8ffa85e0608e35576fd82b246d2e75ab4c5b9aa11a1a617d23d6fd4082fe6b
+--- PORT 8549 ---
+Genesis: 0x5b8ffa85e0608e35576fd82b246d2e75ab4c5b9aa11a1a617d23d6fd4082fe6b
+
+===== BLOCK 1045 =====
+--- PORT 8545 ---
+Block: 1045 Hash: 0xe94bfe71c00e0c4fa83794b967248ca510420420ac946ca014c8f7f34c1ddd27
+--- PORT 8546 ---
+Block: 1045 Hash: 0xe94bfe71c00e0c4fa83794b967248ca510420420ac946ca014c8f7f34c1ddd27
+--- PORT 8547 ---
+Block: 1045 Hash: 0xe94bfe71c00e0c4fa83794b967248ca510420420ac946ca014c8f7f34c1ddd27
+--- PORT 8548 ---
+Block: 1045 Hash: 0xe94bfe71c00e0c4fa83794b967248ca510420420ac946ca014c8f7f34c1ddd27
+--- PORT 8549 ---
+Block: 1045 Hash: 0xe94bfe71c00e0c4fa83794b967248ca510420420ac946ca014c8f7f34c1ddd27
+
+===== BLOCK 1079 =====
+--- PORT 8545 ---
+Block: 1079 Hash: 0x119b3c62f3b3c22196568d110fbaa12b4e1295597b3991ea045fb058e6bf8209
+--- PORT 8546 ---
+Block: 1079 Hash: 0x119b3c62f3b3c22196568d110fbaa12b4e1295597b3991ea045fb058e6bf8209
+--- PORT 8547 ---
+Block: 1079 Hash: 0x119b3c62f3b3c22196568d110fbaa12b4e1295597b3991ea045fb058e6bf8209
+--- PORT 8548 ---
+Block: 1079 Hash: 0x119b3c62f3b3c22196568d110fbaa12b4e1295597b3991ea045fb058e6bf8209
+--- PORT 8549 ---
+Block: 1079 Hash: 0x119b3c62f3b3c22196568d110fbaa12b4e1295597b3991ea045fb058e6bf8209
+
+===== GETH PROCESS =====
+parth     176853  145  1.5 2620356 192324 ?      Rl   17:33  43:13 /home/parth/xdc-xdpos-debugging-exercise/ItWorksinMyLocal/bin/geth/Linux-x86_64/geth --datadir ./nodes/5 --networkid 20118 --syncmode full --bootnodes enode://ec569f5d52cefee5c5405a0c5db720dc7061f3085e0682dd8321413430ddda6a177b85db75b0daf83d2e68760ba3f5beb4ba9e333e7d52072fba4d39b05a0451@172.25.222.172:30551 --port 30307 --nat extip:172.25.222.172 --http --http.addr 0.0.0.0 --http.port 8549 --http.vhosts * --http.corsdomain * --http.api eth,net,web3,txpool,debug,admin,XDPoS --ws --ws.addr 0.0.0.0 --ws.origins * --ws.port 8559 --ws.api eth,net,web3,XDPoS --authrpc.port 8599 --identity Victus-ModernGeth-05 --ethstats Victus-geth-v1.17.5-xdc.8-f39bb076-sync-172-25-222-172:xdc_openscan_stats_2026@stats.xdcindia.com:443

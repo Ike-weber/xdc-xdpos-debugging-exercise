@@ -58,6 +58,12 @@ type GasBudget struct {
 	// has been borrowed to cover state-gas charges that exceeded the
 	// reservoir.
 	Spilled uint64
+
+	// StrictState enables the EIP-8141 pool-independence rule: a state-gas
+	// charge exceeding the remaining state reservoir fails instead of
+	// borrowing from regular gas. Frame transactions set this on every
+	// budget they create; ordinary EIP-8037 execution keeps it false.
+	StrictState bool
 }
 
 // NewGasBudget initializes a fresh GasBudget for execution / forwarding,
@@ -102,6 +108,9 @@ func (g GasBudget) CanAfford(cost GasCosts) bool {
 		return false
 	}
 	regular := g.RegularGas - cost.RegularGas
+	if g.StrictState {
+		return cost.StateGas <= g.StateGas
+	}
 	if cost.StateGas > g.StateGas {
 		return cost.StateGas-g.StateGas <= regular
 	}
@@ -117,7 +126,12 @@ func (g *GasBudget) charge(cost GasCosts) bool {
 	state := g.StateGas
 	spilled := g.Spilled
 
-	if cost.StateGas > state {
+	if g.StrictState {
+		if cost.StateGas > state {
+			return false
+		}
+		state -= cost.StateGas
+	} else if cost.StateGas > state {
 		spillover := cost.StateGas - state
 		if spillover > regular {
 			return false
@@ -180,8 +194,9 @@ func (g *GasBudget) Forward(regular uint64) GasBudget {
 	g.UsedRegularGas += regular
 
 	child := GasBudget{
-		RegularGas: regular,
-		StateGas:   g.StateGas,
+		RegularGas:  regular,
+		StateGas:    g.StateGas,
+		StrictState: g.StrictState,
 	}
 	g.StateGas = 0
 	return child
@@ -223,6 +238,7 @@ func (g GasBudget) ExitRevert() GasBudget {
 		UsedRegularGas: g.UsedRegularGas,
 		UsedStateGas:   0,
 		Spilled:        0,
+		StrictState:    g.StrictState,
 	}
 }
 
@@ -246,6 +262,7 @@ func (g GasBudget) ExitHalt() GasBudget {
 		UsedRegularGas: g.UsedRegularGas + g.RegularGas + g.Spilled,
 		UsedStateGas:   0,
 		Spilled:        0,
+		StrictState:    g.StrictState,
 	}
 }
 

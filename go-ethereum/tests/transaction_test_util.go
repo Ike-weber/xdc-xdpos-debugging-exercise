@@ -95,9 +95,9 @@ func (tt *TransactionTest) Run() error {
 			return sender, hash, 0, fmt.Errorf("insufficient gas ( %d < %d )", tx.Gas(), requiredGas)
 		}
 
-		if rules.IsPrague {
+		if rules.IsPrague || rules.IsBogota {
 			var floorDataGas uint64
-			floorDataGas, err = core.FloorDataGas(rules, sender, tx.To(), value, tx.Data(), tx.AccessList())
+			floorDataGas, err = core.FloorDataGas(rules, sender, tx.To(), value, tx.Data(), tx.AccessList(), len(tx.SetCodeAuthorizations()), len(tx.BlobHashes()))
 			if err != nil {
 				return
 			}

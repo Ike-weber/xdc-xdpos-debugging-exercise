@@ -29,6 +29,8 @@ import (
 var activators = map[int]func(*JumpTable){
 	5656: enable5656,
 	6780: enable6780,
+	7709: enable7709,
+	5920: enable5920,
 	3855: enable3855,
 	3860: enable3860,
 	3529: enable3529,
@@ -45,6 +47,7 @@ var activators = map[int]func(*JumpTable){
 	7843: enable7843,
 	8037: enable8037And8038,
 	8038: enable8037And8038,
+	8141: enable8141,
 }
 
 // EnableEIP enables the given EIP on the config.
@@ -622,4 +625,58 @@ func enable8037And8038(jt *JumpTable) {
 
 	// SELFDESTRUCT
 	jt[SELFDESTRUCT].dynamicGas = gasSelfdestruct8037And8038
+}
+
+// enable7709 enables "EIP-7709: Read BLOCKHASH from storage and update
+// cost", activated in the Bogotá instruction set. In-window BLOCKHASH reads
+// (parent down to n-BLOCKHASH_SERVE_WINDOW) resolve from the EIP-2935
+// history ring and take on the full semantics of an SLOAD against
+// HISTORY_STORAGE_ADDRESS as defined by the active fork: the original
+// GasExtStep base cost is preserved and the (cold or warm) storage cost is
+// charged additionally, the slot is warmed, and state-access recording
+// applies. Out-of-window args keep the exact legacy behavior — GasExtStep,
+// zero result, no state effects. Spec: https://eips.ethereum.org/EIPS/eip-7709
+func enable7709(jt *JumpTable) {
+	jt[BLOCKHASH] = &operation{
+		execute:     opBlockhash7709,
+		constantGas: GasExtStep,
+		dynamicGas:  gasBlockhash7709,
+		minStack:    minStack(1, 1),
+		maxStack:    maxStack(1, 1),
+	}
+}
+
+// gasBlockhash7709 charges the additional SLOAD cost for in-window reads of
+// the history ring slot (mirroring gasSLoad8038 against
+// HISTORY_STORAGE_ADDRESS). Out-of-window and non-uint64 args add nothing
+// and touch no state.
+func gasBlockhash7709(evm *EVM, contract *Contract, stack *Stack, mem *Memory, memorySize uint64) (GasCosts, error) {
+	arg, overflow := stack.peek().Uint64WithOverflow()
+	upper := evm.Context.BlockNumber.Uint64()
+	if overflow || arg >= upper || upper-arg > params.BlockhashServeWindow {
+		return GasCosts{}, nil
+	}
+	slot := params.HistoryStorageKey(arg)
+	if _, slotPresent := evm.StateDB.SlotInAccessList(params.HistoryStorageAddress, slot); !slotPresent {
+		evm.StateDB.AddSlotToAccessList(params.HistoryStorageAddress, slot)
+		return GasCosts{RegularGas: params.ColdStorageAccessAmsterdam}, nil
+	}
+	return GasCosts{RegularGas: params.WarmStorageReadCostEIP2929}, nil
+}
+
+// opBlockhash7709 serves BLOCKHASH from the EIP-2935 history ring. The
+// window is parent..n-256 inclusive (spec: arg >= n or arg+256 < n → 0);
+// all comparisons are done on uint64 values that passed Uint64WithOverflow,
+// so huge uint256 args and n < 256 underflow are handled without wrapping.
+func opBlockhash7709(pc *uint64, evm *EVM, scope *ScopeContext) ([]byte, error) {
+	num := scope.Stack.peek()
+	arg, overflow := num.Uint64WithOverflow()
+	upper := evm.Context.BlockNumber.Uint64()
+	if overflow || arg >= upper || upper-arg > params.BlockhashServeWindow {
+		num.Clear()
+		return nil, nil
+	}
+	res := evm.StateDB.GetState(params.HistoryStorageAddress, params.HistoryStorageKey(arg))
+	num.SetBytes(res.Bytes())
+	return nil, nil
 }
